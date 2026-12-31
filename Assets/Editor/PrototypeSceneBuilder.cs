@@ -156,8 +156,8 @@ namespace RidersMobile.Editor
         {
             PlayerSettings.companyName = "KanzuStudios";
             PlayerSettings.productName = "Riders Mobile";
-            PlayerSettings.bundleVersion = "0.3.0";
-            PlayerSettings.Android.bundleVersionCode = 4;
+            PlayerSettings.bundleVersion = "0.4.0";
+            PlayerSettings.Android.bundleVersionCode = Mathf.Max(5, PlayerSettings.Android.bundleVersionCode);
 
             // Landscape auto-rotation (both left & right landscape, never portrait)
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;

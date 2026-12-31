@@ -625,26 +625,36 @@ namespace RidersMobile.Editor
             bikeShowcase.transform.localPosition = new Vector3(-0.95f, 0.04f, 0f);
             bikeShowcase.transform.localRotation = Quaternion.Euler(0f, 22f, 0f);
 
-            CreatePrimitiveNoCollider("BikeWheel_F", PrimitiveType.Cylinder, bikeShowcase.transform,
-                new Vector3(0f, 0.35f, 0.80f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.70f, 0.08f, 0.70f), matBikeTire);
-            CreatePrimitiveNoCollider("BikeWheel_R", PrimitiveType.Cylinder, bikeShowcase.transform,
-                new Vector3(0f, 0.35f, -0.80f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.70f, 0.08f, 0.70f), matBikeTire);
-            CreatePrimitiveNoCollider("TopTube", PrimitiveType.Cube, bikeShowcase.transform,
-                new Vector3(0f, 0.86f, 0.05f), Quaternion.Euler(-8f, 0f, 0f), new Vector3(0.10f, 0.10f, 1.05f), matBikeFrame);
-            CreatePrimitiveNoCollider("DownTube", PrimitiveType.Cube, bikeShowcase.transform,
-                new Vector3(0f, 0.62f, 0.20f), Quaternion.Euler(36f, 0f, 0f), new Vector3(0.11f, 0.10f, 1.05f), matBikeFrame);
-            CreatePrimitiveNoCollider("Fork", PrimitiveType.Cube, bikeShowcase.transform,
-                new Vector3(0f, 0.62f, 0.64f), Quaternion.Euler(-16f, 0f, 0f), new Vector3(0.22f, 0.66f, 0.08f), matBikeFrame);
-            CreatePrimitiveNoCollider("Handlebars", PrimitiveType.Cube, bikeShowcase.transform,
-                new Vector3(0f, 0.98f, 0.55f), Quaternion.identity, new Vector3(0.84f, 0.06f, 0.06f), matBikeTire);
-            CreatePrimitiveNoCollider("RiderTorso", PrimitiveType.Capsule, bikeShowcase.transform,
-                new Vector3(0f, 1.32f, -0.08f), Quaternion.Euler(28f, 0f, 0f), new Vector3(0.42f, 0.36f, 0.32f), matRider);
-            CreatePrimitiveNoCollider("RiderHelmet", PrimitiveType.Sphere, bikeShowcase.transform,
-                new Vector3(0f, 1.72f, 0.16f), Quaternion.identity, new Vector3(0.32f, 0.32f, 0.34f), matBikeFrame);
+            if (vfxAssets.palette != null && vfxAssets.palette.CustomBikePrefab != null)
+            {
+                GameObject customBike = (GameObject)PrefabUtility.InstantiatePrefab(vfxAssets.palette.CustomBikePrefab, bikeShowcase.transform);
+                customBike.name = "CustomBikeShowcase";
+                customBike.transform.localPosition = Vector3.zero;
+                customBike.transform.localRotation = Quaternion.identity;
+            }
+            else
+            {
+                CreatePrimitiveNoCollider("BikeWheel_F", PrimitiveType.Cylinder, bikeShowcase.transform,
+                    new Vector3(0f, 0.35f, 0.80f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.70f, 0.08f, 0.70f), matBikeTire);
+                CreatePrimitiveNoCollider("BikeWheel_R", PrimitiveType.Cylinder, bikeShowcase.transform,
+                    new Vector3(0f, 0.35f, -0.80f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.70f, 0.08f, 0.70f), matBikeTire);
+                CreatePrimitiveNoCollider("TopTube", PrimitiveType.Cube, bikeShowcase.transform,
+                    new Vector3(0f, 0.86f, 0.05f), Quaternion.Euler(-8f, 0f, 0f), new Vector3(0.10f, 0.10f, 1.05f), matBikeFrame);
+                CreatePrimitiveNoCollider("DownTube", PrimitiveType.Cube, bikeShowcase.transform,
+                    new Vector3(0f, 0.62f, 0.20f), Quaternion.Euler(36f, 0f, 0f), new Vector3(0.11f, 0.10f, 1.05f), matBikeFrame);
+                CreatePrimitiveNoCollider("Fork", PrimitiveType.Cube, bikeShowcase.transform,
+                    new Vector3(0f, 0.62f, 0.64f), Quaternion.Euler(-16f, 0f, 0f), new Vector3(0.22f, 0.66f, 0.08f), matBikeFrame);
+                CreatePrimitiveNoCollider("Handlebars", PrimitiveType.Cube, bikeShowcase.transform,
+                    new Vector3(0f, 0.98f, 0.55f), Quaternion.identity, new Vector3(0.84f, 0.06f, 0.06f), matBikeTire);
+                CreatePrimitiveNoCollider("RiderTorso", PrimitiveType.Capsule, bikeShowcase.transform,
+                    new Vector3(0f, 1.32f, -0.08f), Quaternion.Euler(28f, 0f, 0f), new Vector3(0.42f, 0.36f, 0.32f), matRider);
+                CreatePrimitiveNoCollider("RiderHelmet", PrimitiveType.Sphere, bikeShowcase.transform,
+                    new Vector3(0f, 1.72f, 0.16f), Quaternion.identity, new Vector3(0.32f, 0.32f, 0.34f), matBikeFrame);
+            }
 
             GameObject bikeFocus = new GameObject("BikeFocusPoint");
             bikeFocus.transform.SetParent(bikeShowcase.transform, false);
-            bikeFocus.transform.localPosition = new Vector3(0f, 0.95f, 0f);
+            bikeFocus.transform.localPosition = new Vector3(0f, 0.72f, 0f);
 
             // Hoverboard showcase rig (offset slightly right on turntable)
             GameObject hoverShowcase = new GameObject("HoverShowcase");
@@ -652,22 +662,32 @@ namespace RidersMobile.Editor
             hoverShowcase.transform.localPosition = new Vector3(1.05f, 0.25f, 0f);
             hoverShowcase.transform.localRotation = Quaternion.Euler(0f, -26f, 0f);
 
-            GameObject deck = CreatePrimitiveNoCollider("Deck", PrimitiveType.Cube, hoverShowcase.transform,
-                new Vector3(0f, 0.30f, 0f), Quaternion.identity, new Vector3(0.68f, 0.10f, 1.95f), matHoverboard);
-            CreatePrimitiveNoCollider("Thruster_L", PrimitiveType.Cylinder, deck.transform,
-                new Vector3(-0.32f, -0.55f, -0.35f), Quaternion.identity, new Vector3(0.34f, 0.60f, 0.22f), matHoverboard);
-            CreatePrimitiveNoCollider("Thruster_R", PrimitiveType.Cylinder, deck.transform,
-                new Vector3(0.32f, -0.55f, -0.35f), Quaternion.identity, new Vector3(0.34f, 0.60f, 0.22f), matHoverboard);
-            CreatePrimitiveNoCollider("HoverRiderLegs", PrimitiveType.Cube, hoverShowcase.transform,
-                new Vector3(0f, 0.72f, 0f), Quaternion.Euler(0f, 25f, 0f), new Vector3(0.38f, 0.70f, 0.24f), matRider);
-            CreatePrimitiveNoCollider("HoverRiderTorso", PrimitiveType.Capsule, hoverShowcase.transform,
-                new Vector3(0f, 1.28f, -0.04f), Quaternion.Euler(12f, 25f, 0f), new Vector3(0.42f, 0.36f, 0.32f), matRider);
-            CreatePrimitiveNoCollider("HoverRiderHelmet", PrimitiveType.Sphere, hoverShowcase.transform,
-                new Vector3(0f, 1.72f, 0.04f), Quaternion.identity, new Vector3(0.32f, 0.32f, 0.34f), matHoverboard);
+            if (vfxAssets.palette != null && vfxAssets.palette.CustomHoverboardPrefab != null)
+            {
+                GameObject customHover = (GameObject)PrefabUtility.InstantiatePrefab(vfxAssets.palette.CustomHoverboardPrefab, hoverShowcase.transform);
+                customHover.name = "CustomHoverShowcase";
+                customHover.transform.localPosition = Vector3.zero;
+                customHover.transform.localRotation = Quaternion.identity;
+            }
+            else
+            {
+                GameObject deck = CreatePrimitiveNoCollider("Deck", PrimitiveType.Cube, hoverShowcase.transform,
+                    new Vector3(0f, 0.30f, 0f), Quaternion.identity, new Vector3(0.68f, 0.10f, 1.95f), matHoverboard);
+                CreatePrimitiveNoCollider("Thruster_L", PrimitiveType.Cylinder, deck.transform,
+                    new Vector3(-0.32f, -0.55f, -0.35f), Quaternion.identity, new Vector3(0.34f, 0.60f, 0.22f), matHoverboard);
+                CreatePrimitiveNoCollider("Thruster_R", PrimitiveType.Cylinder, deck.transform,
+                    new Vector3(0.32f, -0.55f, -0.35f), Quaternion.identity, new Vector3(0.34f, 0.60f, 0.22f), matHoverboard);
+                CreatePrimitiveNoCollider("HoverRiderLegs", PrimitiveType.Cube, hoverShowcase.transform,
+                    new Vector3(0f, 0.72f, 0f), Quaternion.Euler(0f, 25f, 0f), new Vector3(0.38f, 0.70f, 0.24f), matRider);
+                CreatePrimitiveNoCollider("HoverRiderTorso", PrimitiveType.Capsule, hoverShowcase.transform,
+                    new Vector3(0f, 1.28f, -0.04f), Quaternion.Euler(12f, 25f, 0f), new Vector3(0.42f, 0.36f, 0.32f), matRider);
+                CreatePrimitiveNoCollider("HoverRiderHelmet", PrimitiveType.Sphere, hoverShowcase.transform,
+                    new Vector3(0f, 1.72f, 0.04f), Quaternion.identity, new Vector3(0.32f, 0.32f, 0.34f), matHoverboard);
+            }
 
             GameObject hoverFocus = new GameObject("HoverFocusPoint");
             hoverFocus.transform.SetParent(hoverShowcase.transform, false);
-            hoverFocus.transform.localPosition = new Vector3(0f, 0.95f, 0f);
+            hoverFocus.transform.localPosition = new Vector3(0f, 0.55f, 0f);
 
             // Stylized Mountain Backdrop Peaks
             CreatePrimitiveNoCollider("BG_Peak1", PrimitiveType.Cube, stageRoot.transform,
