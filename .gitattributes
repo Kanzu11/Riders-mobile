@@ -10,3 +10,7 @@
 
 # Keep Unity YAML ProjectSettings as readable text for CI cache hashing & diffs
 ProjectSettings/*.asset -filter -diff -merge text
+
+# Android keystores must always remain binary
+*.keystore binary
+*.jks binary

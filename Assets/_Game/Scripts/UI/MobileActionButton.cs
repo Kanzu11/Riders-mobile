@@ -34,6 +34,19 @@ namespace RidersMobile.UI
 
         private void OnDisable()
         {
+            ResetButtonState();
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus)
+            {
+                ResetButtonState();
+            }
+        }
+
+        private void ResetButtonState()
+        {
             if (IsHeld)
             {
                 IsHeld = false;

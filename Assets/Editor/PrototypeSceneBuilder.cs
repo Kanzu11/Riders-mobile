@@ -10,6 +10,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -156,9 +157,121 @@ namespace RidersMobile.Editor
             PlayerSettings.companyName = "KanzuStudios";
             PlayerSettings.productName = "Riders Mobile";
             PlayerSettings.bundleVersion = "0.1.0";
-            PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
+            PlayerSettings.Android.bundleVersionCode = 2;
+
+            // Landscape auto-rotation (both left & right landscape, never portrait)
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToPortrait = false;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+            PlayerSettings.allowedAutorotateToLandscapeRight = true;
+
+            // Package ID & SDK levels proven compatible with Android 13 (API 33)
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.kanzu.ridersmobile");
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
+            PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel34;
+
+            // Standard Activity entry point (UnityPlayerActivity) instead of GameActivity
+            PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.Activity;
+            PlayerSettings.Android.androidTVCompatibility = false;
+
+            // Universal fat APK supporting both 32-bit (armeabi-v7a) and 64-bit (arm64-v8a) Android 13 devices
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7;
+            PlayerSettings.Android.buildApkPerCpuArchitecture = false;
+
+            // OpenGLES3 primary + Vulkan fallback for broad Android 13 GPU stability
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3, GraphicsDeviceType.Vulkan });
+
+            // Embed a valid launcher icon so Android package browsers & home screen show the app icon cleanly
+            Texture2D iconTex = CreateOrUpdateAppIcon();
+            if (iconTex != null)
+            {
+                PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { iconTex }, IconKind.Any);
+            }
+        }
+
+        private static Texture2D CreateOrUpdateAppIcon()
+        {
+            string iconPath = $"{MaterialsDir}/AppIcon.png";
+            if (!File.Exists(iconPath))
+            {
+                const int size = 512;
+                Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false);
+                Color[] pixels = new Color[size * size];
+
+                Color bgTop = new Color(0.08f, 0.14f, 0.24f, 1f);
+                Color bgBottom = new Color(0.03f, 0.06f, 0.11f, 1f);
+                Color peakDark = new Color(0.16f, 0.24f, 0.36f, 1f);
+                Color peakLight = new Color(0.86f, 0.93f, 1.00f, 1f);
+                Color accentOrange = new Color(1.00f, 0.45f, 0.10f, 1f);
+                Color accentCyan = new Color(0.12f, 0.88f, 1.00f, 1f);
+
+                for (int y = 0; y < size; y++)
+                {
+                    float ny = y / (float)(size - 1);
+                    for (int x = 0; x < size; x++)
+                    {
+                        float nx = x / (float)(size - 1);
+                        Color c = Color.Lerp(bgBottom, bgTop, ny);
+
+                        // Background mountain silhouette
+                        float m1 = 0.68f - Mathf.Abs(nx - 0.50f) * 1.15f;
+                        if (ny < m1)
+                        {
+                            c = nx < 0.50f ? peakDark : Color.Lerp(peakDark, peakLight, 0.68f);
+                            if (ny > m1 - 0.14f && ny > 0.45f)
+                            {
+                                c = peakLight;
+                            }
+                        }
+
+                        // Secondary ridge
+                        float m2 = 0.50f - Mathf.Abs(nx - 0.22f) * 1.25f;
+                        if (ny < m2)
+                        {
+                            c = Color.Lerp(peakDark, accentCyan, 0.18f);
+                        }
+
+                        // Diagonal orange & cyan speed slash across lower third
+                        float slashPos = ny + (nx - 0.5f) * 0.42f;
+                        if (slashPos > 0.23f && slashPos < 0.31f && nx > 0.10f && nx < 0.90f)
+                        {
+                            c = accentOrange;
+                        }
+                        else if (slashPos > 0.17f && slashPos < 0.21f && nx > 0.18f && nx < 0.86f)
+                        {
+                            c = accentCyan;
+                        }
+
+                        pixels[y * size + x] = c;
+                    }
+                }
+
+                tex.SetPixels(pixels);
+                tex.Apply();
+                byte[] pngBytes = tex.EncodeToPNG();
+                Object.DestroyImmediate(tex);
+                File.WriteAllBytes(iconPath, pngBytes);
+                AssetDatabase.ImportAsset(iconPath, ImportAssetOptions.ForceUpdate);
+            }
+
+            TextureImporter importer = AssetImporter.GetAtPath(iconPath) as TextureImporter;
+            if (importer != null)
+            {
+                bool changed = false;
+                if (importer.textureType != TextureImporterType.Default) { importer.textureType = TextureImporterType.Default; changed = true; }
+                if (importer.mipmapEnabled) { importer.mipmapEnabled = false; changed = true; }
+                if (!importer.alphaIsTransparency) { importer.alphaIsTransparency = true; changed = true; }
+                if (importer.npotScale != TextureImporterNPOTScale.None) { importer.npotScale = TextureImporterNPOTScale.None; changed = true; }
+                if (changed)
+                {
+                    importer.SaveAndReimport();
+                }
+            }
+
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(iconPath);
         }
 
         private static PhysicsMaterial CreateOrUpdatePhysicsMaterial(string path)

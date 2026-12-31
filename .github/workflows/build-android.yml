@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
     name: Build Android APK
@@ -20,10 +23,49 @@ jobs:
         uses: actions/cache@v4
         with:
           path: Library
-          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          key: Library-Android-v2-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: |
-            Library-Android-
-            Library-
+            Library-Android-v2-
+
+      - name: Prepare Android Keystore
+        id: keystore
+        env:
+          SECRET_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SECRET_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          SECRET_KEYALIAS_NAME: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          SECRET_KEYALIAS_PASS: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+        run: |
+          if [ -n "$SECRET_KEYSTORE_BASE64" ]; then
+            echo "Using repository secret Android keystore."
+            echo "keystore_base64=$SECRET_KEYSTORE_BASE64" >> "$GITHUB_OUTPUT"
+            echo "keystore_pass=$SECRET_KEYSTORE_PASS" >> "$GITHUB_OUTPUT"
+            echo "keyalias_name=$SECRET_KEYALIAS_NAME" >> "$GITHUB_OUTPUT"
+            echo "keyalias_pass=$SECRET_KEYALIAS_PASS" >> "$GITHUB_OUTPUT"
+            printf '%s' "$SECRET_KEYSTORE_BASE64" | base64 --decode > riders.keystore
+          elif [ -f "BuildTools/riders-prototype.keystore" ]; then
+            echo "Using committed prototype keystore (BuildTools/riders-prototype.keystore)."
+            cp BuildTools/riders-prototype.keystore riders.keystore
+            echo "keystore_base64=$(base64 -w 0 riders.keystore)" >> "$GITHUB_OUTPUT"
+            echo "keystore_pass=riders123" >> "$GITHUB_OUTPUT"
+            echo "keyalias_name=riders" >> "$GITHUB_OUTPUT"
+            echo "keyalias_pass=riders123" >> "$GITHUB_OUTPUT"
+          else
+            echo "Generating prototype keystore with keytool."
+            keytool -genkeypair -v \
+              -keystore riders.keystore \
+              -storetype PKCS12 \
+              -alias riders \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass riders123 \
+              -keypass riders123 \
+              -dname "CN=Riders Mobile, OU=Dev, O=KanzuStudios, L=Unknown, S=Unknown, C=US"
+            echo "keystore_base64=$(base64 -w 0 riders.keystore)" >> "$GITHUB_OUTPUT"
+            echo "keystore_pass=riders123" >> "$GITHUB_OUTPUT"
+            echo "keyalias_name=riders" >> "$GITHUB_OUTPUT"
+            echo "keyalias_pass=riders123" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build Android Package
         uses: game-ci/unity-builder@v6
@@ -35,9 +77,76 @@ jobs:
           targetPlatform: Android
           androidExportType: androidPackage
           buildName: RidersMobile
+          androidTargetSdkVersion: AndroidApiLevel34
+          versioning: Custom
+          version: 0.1.0
+          androidVersionCode: ${{ github.run_number }}
+          androidKeystoreName: riders.keystore
+          androidKeystoreBase64: ${{ steps.keystore.outputs.keystore_base64 }}
+          androidKeystorePass: ${{ steps.keystore.outputs.keystore_pass }}
+          androidKeyaliasName: ${{ steps.keystore.outputs.keyalias_name }}
+          androidKeyaliasPass: ${{ steps.keystore.outputs.keyalias_pass }}
+
+      - name: Align, Sign (v1/v2/v3) & Verify APK for Android 13
+        env:
+          KSPASS: ${{ steps.keystore.outputs.keystore_pass }}
+          ALIAS: ${{ steps.keystore.outputs.keyalias_name }}
+          KEYPASS: ${{ steps.keystore.outputs.keyalias_pass }}
+        run: |
+          set -euo pipefail
+          APK="build/Android/RidersMobile.apk"
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: Expected APK not found at $APK"
+            ls -la build/Android || true
+            exit 1
+          fi
+
+          # Find latest Android build-tools installed on runner
+          BUILD_TOOLS_DIR="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          echo "Using Android build-tools: $BUILD_TOOLS_DIR"
+
+          "$BUILD_TOOLS_DIR/zipalign" -p -f 4 "$APK" build/Android/RidersMobile-aligned.apk
+          mv build/Android/RidersMobile-aligned.apk "$APK"
+
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks riders.keystore \
+            --ks-key-alias "$ALIAS" \
+            --ks-pass "pass:$KSPASS" \
+            --key-pass "pass:$KEYPASS" \
+            --min-sdk-version 25 \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            "$APK"
+
+          rm -f build/Android/*.idsig
+
+          echo "=== APK Signature Verification ==="
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK"
+
+          echo "=== APK Manifest / Badging Check ==="
+          "$BUILD_TOOLS_DIR/aapt2" dump badging "$APK" | head -n 40
+
+          echo "=== Final APK Output ==="
+          ls -lh build/Android/
 
       - name: Upload Android build artifact
         uses: actions/upload-artifact@v4
         with:
           name: RidersMobile-Android
-          path: build/Android
+          path: build/Android/RidersMobile.apk
+          compression-level: 0
+
+      - name: Publish Direct APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: "Riders Mobile Android APK (Latest)"
+          body: |
+            Direct APK download for Android (minSdk 25, targetSdk 34, universal ARMv7 + ARM64, signed v1/v2/v3).
+            Tap **RidersMobile.apk** below to download directly on your phone — no zip extraction needed!
+          prerelease: true
+          make_latest: "true"
+          files: build/Android/RidersMobile.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

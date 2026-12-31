@@ -35,6 +35,14 @@ namespace RidersMobile.UI
             ResetJoystick();
         }
 
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus)
+            {
+                ResetJoystick();
+            }
+        }
+
         public void Configure(RectTransform background, RectTransform handle, float range = 85f, float dead = 0.08f)
         {
             backgroundRect = background;
