@@ -1,0 +1,665 @@
+using System.IO;
+using RidersMobile.Audio;
+using RidersMobile.Player;
+using RidersMobile.UI;
+using RidersMobile.World;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.UI;
+
+namespace RidersMobile.Editor
+{
+    public static class VisualJuiceSetup
+    {
+        public const string MaterialsDir = "Assets/_Game/Materials";
+        public const string PrefabsDir = "Assets/_Game/Prefabs";
+        public const string PaletteAssetPath = "Assets/_Game/Prefabs/DefaultAssetSwapPalette.asset";
+        public const string VolumeProfilePath = "Assets/_Game/Materials/RidersMobile_VolumeProfile.asset";
+
+        public struct VfxAssets
+        {
+            public Texture2D softParticleTex;
+            public Texture2D snowNormal;
+            public Texture2D rockNormal;
+            public Texture2D woodNormal;
+            public Material vfxAdditiveMat;
+            public Material vfxAlphaMat;
+            public Material sunShaftMat;
+            public VolumeProfile volumeProfile;
+            public AssetSwapPalette palette;
+        }
+
+        public static VfxAssets EnsureAllAssets()
+        {
+            if (!Directory.Exists(MaterialsDir)) Directory.CreateDirectory(MaterialsDir);
+            if (!Directory.Exists(PrefabsDir)) Directory.CreateDirectory(PrefabsDir);
+
+            VfxAssets assets = new VfxAssets
+            {
+                softParticleTex = EnsureSoftParticleTexture($"{MaterialsDir}/Tex_SoftParticle.png"),
+                snowNormal = EnsureNormalTexture($"{MaterialsDir}/Tex_SnowNormal.png", freq: 6f, strength: 0.45f, seed: 11f),
+                rockNormal = EnsureNormalTexture($"{MaterialsDir}/Tex_RockNormal.png", freq: 10f, strength: 1.15f, seed: 29f),
+                woodNormal = EnsureWoodNormalTexture($"{MaterialsDir}/Tex_WoodNormal.png"),
+                palette = EnsureAssetSwapPalette()
+            };
+
+            assets.vfxAdditiveMat = EnsureParticleMaterial(
+                $"{MaterialsDir}/Mat_VfxAdditive.mat", assets.softParticleTex, additive: true);
+            assets.vfxAlphaMat = EnsureParticleMaterial(
+                $"{MaterialsDir}/Mat_VfxAlpha.mat", assets.softParticleTex, additive: false);
+            assets.sunShaftMat = EnsureSunShaftMaterial(
+                $"{MaterialsDir}/Mat_SunShaft.mat", assets.softParticleTex);
+            assets.volumeProfile = EnsureMobileVolumeProfile();
+
+            return assets;
+        }
+
+        public static void ApplyNormalAndSheen(Material mat, Texture2D normalMap, float bumpScale, float smoothness, float metallic = 0f)
+        {
+            if (mat == null) return;
+            if (normalMap != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", normalMap);
+                mat.SetFloat("_BumpScale", bumpScale);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
+            EditorUtility.SetDirty(mat);
+        }
+
+        public static void SetupGlobalPostProcessing(Camera mainCam, VolumeProfile profile)
+        {
+            if (mainCam != null)
+            {
+                UniversalAdditionalCameraData camData = mainCam.GetComponent<UniversalAdditionalCameraData>();
+                if (camData == null) camData = mainCam.gameObject.AddComponent<UniversalAdditionalCameraData>();
+                camData.renderPostProcessing = true;
+            }
+
+            if (profile != null)
+            {
+                GameObject volGo = new GameObject("GlobalPostProcessVolume");
+                Volume vol = volGo.AddComponent<Volume>();
+                vol.isGlobal = true;
+                vol.priority = 1f;
+                vol.sharedProfile = profile;
+            }
+        }
+
+        public static void SetupPlayerVfxAndAssetSwapper(
+            GameObject playerRig,
+            Rigidbody playerRb,
+            GearSwitcher gearSwitcher,
+            TrickSystem trickSystem,
+            ActionCamera actionCam,
+            WorldStreamer streamer,
+            VfxAssets assets)
+        {
+            if (playerRig == null) return;
+
+            Transform bikeVisual = playerRig.transform.Find("BikeVisual");
+            Transform hoverVisual = playerRig.transform.Find("HoverboardVisual");
+
+            // Asset Swapper
+            PlayerAssetSwapper swapper = playerRig.GetComponent<PlayerAssetSwapper>();
+            if (swapper == null) swapper = playerRig.AddComponent<PlayerAssetSwapper>();
+            swapper.Configure(assets.palette, bikeVisual, hoverVisual);
+
+            // Clean old VFX nodes if re-building
+            Transform oldVfx = playerRig.transform.Find("VFX_Rig");
+            if (oldVfx != null) Object.DestroyImmediate(oldVfx.gameObject);
+
+            GameObject vfxRoot = new GameObject("VFX_Rig");
+            vfxRoot.transform.SetParent(playerRig.transform, false);
+
+            // Ground-contact spray particles (snow / canyon dust / forest dirt)
+            ParticleSystem groundSpray = CreateParticleSystem(
+                "VFX_GroundSpray", vfxRoot.transform, new Vector3(0f, 0.25f, -0.85f),
+                assets.vfxAlphaMat, startSize: 0.55f, startLifetime: 0.65f, startSpeed: 3.2f,
+                maxParticles: 90, emissionRate: 0f, shapeType: ParticleSystemShapeType.Cone, coneAngle: 28f);
+            var sprayMain = groundSpray.main;
+            sprayMain.simulationSpace = ParticleSystemSimulationSpace.World;
+            sprayMain.gravityModifier = 0.35f;
+
+            // Gear-switch neon burst ring
+            ParticleSystem switchBurst = CreateParticleSystem(
+                "VFX_GearSwitchBurst", vfxRoot.transform, new Vector3(0f, 0.90f, 0f),
+                assets.vfxAdditiveMat, startSize: 0.45f, startLifetime: 0.42f, startSpeed: 8.5f,
+                maxParticles: 48, emissionRate: 0f, shapeType: ParticleSystemShapeType.Circle, coneAngle: 0f);
+            var burstShape = switchBurst.shape;
+            burstShape.radius = 0.65f;
+            burstShape.arcMode = ParticleSystemShapeMultiModeValue.Random;
+            var burstMain = switchBurst.main;
+            burstMain.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            // Hoverboard neon underglow + twin thruster trails
+            Light underglow = null;
+            TrailRenderer leftTrail = null;
+            TrailRenderer rightTrail = null;
+            if (hoverVisual != null)
+            {
+                Transform oldGlow = hoverVisual.Find("VFX_Underglow");
+                if (oldGlow != null) Object.DestroyImmediate(oldGlow.gameObject);
+                GameObject glowGo = new GameObject("VFX_Underglow");
+                glowGo.transform.SetParent(hoverVisual, false);
+                glowGo.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+                underglow = glowGo.AddComponent<Light>();
+                underglow.type = LightType.Point;
+                underglow.color = new Color(0.10f, 0.90f, 1.00f);
+                underglow.range = 6.5f;
+                underglow.intensity = 2.6f;
+                underglow.shadows = LightShadows.None;
+                underglow.enabled = false;
+
+                leftTrail = CreateTrail("VFX_ThrusterTrail_L", hoverVisual, new Vector3(-0.24f, 0.22f, -0.92f),
+                    assets.vfxAdditiveMat, new Color(0.12f, 0.92f, 1.00f, 0.85f), 0.16f, 0.38f);
+                rightTrail = CreateTrail("VFX_ThrusterTrail_R", hoverVisual, new Vector3(0.24f, 0.22f, -0.92f),
+                    assets.vfxAdditiveMat, new Color(0.12f, 0.92f, 1.00f, 0.85f), 0.16f, 0.38f);
+            }
+
+            // Bike rear tire carving trail
+            TrailRenderer bikeTrail = null;
+            if (bikeVisual != null)
+            {
+                bikeTrail = CreateTrail("VFX_BikeTireTrail", bikeVisual, new Vector3(0f, 0.12f, -0.85f),
+                    assets.vfxAlphaMat, new Color(0.92f, 0.96f, 1.00f, 0.45f), 0.18f, 0.48f);
+            }
+
+            // Camera wind streaks
+            ParticleSystem windStreaks = null;
+            if (actionCam != null)
+            {
+                Transform oldWind = actionCam.transform.Find("VFX_WindStreaks");
+                if (oldWind != null) Object.DestroyImmediate(oldWind.gameObject);
+
+                windStreaks = CreateParticleSystem(
+                    "VFX_WindStreaks", actionCam.transform, new Vector3(0f, 0f, 9f),
+                    assets.vfxAdditiveMat, startSize: 0.10f, startLifetime: 0.35f, startSpeed: -32f,
+                    maxParticles: 60, emissionRate: 0f, shapeType: ParticleSystemShapeType.Box, coneAngle: 0f);
+                var wShape = windStreaks.shape;
+                wShape.scale = new Vector3(14f, 8f, 2f);
+                var wMain = windStreaks.main;
+                wMain.startColor = new Color(0.92f, 0.96f, 1.00f, 0.36f);
+                wMain.simulationSpace = ParticleSystemSimulationSpace.Local;
+                ParticleSystemRenderer wRend = windStreaks.GetComponent<ParticleSystemRenderer>();
+                wRend.renderMode = ParticleSystemRenderMode.Stretch;
+                wRend.lengthScale = 5.5f;
+                wRend.velocityScale = 0.08f;
+            }
+
+            VehicleVFXController vfx = playerRig.GetComponent<VehicleVFXController>();
+            if (vfx == null) vfx = playerRig.AddComponent<VehicleVFXController>();
+            vfx.Configure(playerRb, gearSwitcher, trickSystem, actionCam, streamer,
+                windStreaks, groundSpray, switchBurst, underglow, leftTrail, rightTrail, bikeTrail);
+        }
+
+        public static void AttachAudioAndHaptics(
+            GameObject host,
+            Rigidbody playerRb,
+            GearSwitcher gearSwitcher,
+            TrickSystem trickSystem,
+            CheckpointSystem checkpointSystem)
+        {
+            ProceduralAudioManager audio = host.GetComponent<ProceduralAudioManager>();
+            if (audio == null) audio = host.AddComponent<ProceduralAudioManager>();
+            audio.Configure(playerRb, gearSwitcher, trickSystem, checkpointSystem);
+
+            HapticsManager haptics = host.GetComponent<HapticsManager>();
+            if (haptics == null) haptics = host.AddComponent<HapticsManager>();
+            haptics.Configure(gearSwitcher, trickSystem, checkpointSystem);
+        }
+
+        public static PauseSettingsUI BuildPauseSettingsOverlay(
+            Transform canvasTransform,
+            Font uiFont,
+            Vector2 settingsBtnAnchor,
+            Vector2 settingsBtnPos,
+            bool pauseTimeWhenOpen,
+            bool showMainMenuButton)
+        {
+            Button openBtn = CreateStyledButton(
+                "Btn_Settings", "SETTINGS", uiFont, canvasTransform,
+                settingsBtnAnchor, settingsBtnAnchor, settingsBtnPos, new Vector2(148f, 52f),
+                new Color(0.14f, 0.18f, 0.28f, 0.86f), 19);
+
+            // Fullscreen dimmed modal backdrop
+            GameObject overlay = CreatePanel("PauseSettingsModal", canvasTransform,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero, new Color(0.02f, 0.04f, 0.08f, 0.78f));
+
+            GameObject card = CreatePanel("Card", overlay.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(580f, showMainMenuButton ? 520f : 440f),
+                new Color(0.08f, 0.12f, 0.20f, 0.96f));
+
+            CreateLabel("Title", card.transform, uiFont, "AUDIO & HAPTICS", 34, TextAnchor.MiddleCenter, Color.white,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -54f), new Vector2(460f, 48f));
+
+            // Volume slider row
+            CreateLabel("VolLabel", card.transform, uiFont, "MASTER VOLUME", 20, TextAnchor.MiddleLeft,
+                new Color(0.84f, 0.90f, 0.98f, 0.92f),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-115f, -124f), new Vector2(260f, 32f));
+            Text volValueText = CreateLabel("VolValue", card.transform, uiFont, "85%", 22, TextAnchor.MiddleRight,
+                new Color(0.24f, 0.92f, 1.00f, 1f),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(180f, -124f), new Vector2(120f, 32f));
+
+            Slider volumeSlider = CreateSlider("VolumeSlider", card.transform,
+                new Vector2(0.5f, 1f), new Vector2(0f, -168f), new Vector2(460f, 36f));
+
+            // Mute toggle
+            Button muteBtn = CreateStyledButton("Btn_MuteToggle", "AUDIO: ON", uiFont, card.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -240f), new Vector2(460f, 62f),
+                new Color(0.14f, 0.78f, 0.42f, 0.94f), 24);
+            Text muteLabel = muteBtn.GetComponentInChildren<Text>();
+
+            // Haptics toggle
+            Button hapticsBtn = CreateStyledButton("Btn_HapticsToggle", "HAPTICS: ON", uiFont, card.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -316f), new Vector2(460f, 62f),
+                new Color(0.14f, 0.78f, 0.42f, 0.94f), 24);
+            Text hapticsLabel = hapticsBtn.GetComponentInChildren<Text>();
+
+            // Resume button
+            Button resumeBtn = CreateStyledButton("Btn_Resume", "RESUME", uiFont, card.transform,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, showMainMenuButton ? 116f : 56f), new Vector2(460f, 62f),
+                new Color(0.12f, 0.58f, 0.94f, 0.95f), 26);
+
+            Button menuBtn = null;
+            if (showMainMenuButton)
+            {
+                menuBtn = CreateStyledButton("Btn_PauseMainMenu", "MAIN MENU", uiFont, card.transform,
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 44f), new Vector2(460f, 54f),
+                    new Color(0.18f, 0.22f, 0.32f, 0.92f), 22);
+            }
+
+            overlay.SetActive(false);
+
+            PauseSettingsUI ui = canvasTransform.gameObject.AddComponent<PauseSettingsUI>();
+            ui.Configure(
+                openBtn, overlay, volumeSlider, volValueText,
+                muteBtn, muteLabel, muteBtn.GetComponent<Image>(),
+                hapticsBtn, hapticsLabel, hapticsBtn.GetComponent<Image>(),
+                resumeBtn, menuBtn, pauseTimeWhenOpen);
+            return ui;
+        }
+
+        public static void CreateSunShaftQuad(Transform parent, Vector3 pos, Quaternion rot, Vector3 scale, Material mat)
+        {
+            if (mat == null) return;
+            GameObject shaft = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            shaft.name = "SunShaft_Decor";
+            shaft.transform.SetParent(parent);
+            shaft.transform.SetPositionAndRotation(pos, rot);
+            shaft.transform.localScale = scale;
+            Collider col = shaft.GetComponent<Collider>();
+            if (col != null) Object.DestroyImmediate(col);
+            Renderer r = shaft.GetComponent<Renderer>();
+            if (r != null)
+            {
+                r.sharedMaterial = mat;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+        }
+
+        private static ParticleSystem CreateParticleSystem(
+            string name, Transform parent, Vector3 localPos, Material mat,
+            float startSize, float startLifetime, float startSpeed,
+            int maxParticles, float emissionRate, ParticleSystemShapeType shapeType, float coneAngle)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            ParticleSystem ps = go.AddComponent<ParticleSystem>();
+
+            var main = ps.main;
+            main.playOnAwake = true;
+            main.loop = true;
+            main.startSize = startSize;
+            main.startLifetime = startLifetime;
+            main.startSpeed = startSpeed;
+            main.maxParticles = maxParticles;
+
+            var emission = ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = emissionRate;
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = shapeType;
+            if (shapeType == ParticleSystemShapeType.Cone) shape.angle = coneAngle;
+
+            ParticleSystemRenderer rend = ps.GetComponent<ParticleSystemRenderer>();
+            if (rend != null && mat != null)
+            {
+                rend.sharedMaterial = mat;
+                rend.shadowCastingMode = ShadowCastingMode.Off;
+                rend.receiveShadows = false;
+            }
+            return ps;
+        }
+
+        private static TrailRenderer CreateTrail(
+            string name, Transform parent, Vector3 localPos, Material mat,
+            Color color, float startWidth, float time)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            TrailRenderer tr = go.AddComponent<TrailRenderer>();
+            tr.sharedMaterial = mat;
+            tr.time = time;
+            tr.startWidth = startWidth;
+            tr.endWidth = 0.01f;
+            tr.startColor = color;
+            tr.endColor = new Color(color.r, color.g, color.b, 0f);
+            tr.shadowCastingMode = ShadowCastingMode.Off;
+            tr.receiveShadows = false;
+            tr.emitting = false;
+            return tr;
+        }
+
+        private static AssetSwapPalette EnsureAssetSwapPalette()
+        {
+            AssetSwapPalette palette = AssetDatabase.LoadAssetAtPath<AssetSwapPalette>(PaletteAssetPath);
+            if (palette == null)
+            {
+                palette = ScriptableObject.CreateInstance<AssetSwapPalette>();
+                AssetDatabase.CreateAsset(palette, PaletteAssetPath);
+                EditorUtility.SetDirty(palette);
+            }
+            return palette;
+        }
+
+        private static VolumeProfile EnsureMobileVolumeProfile()
+        {
+            VolumeProfile profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(VolumeProfilePath);
+            if (profile == null)
+            {
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile, VolumeProfilePath);
+
+                Bloom bloom = profile.Add<Bloom>(overrides: true);
+                bloom.threshold.value = 1.05f;
+                bloom.intensity.value = 0.45f;
+                bloom.scatter.value = 0.60f;
+                bloom.downscale.value = BloomDownscaleMode.Quarter;
+                bloom.highQualityFiltering.value = false;
+
+                Tonemapping tonemapping = profile.Add<Tonemapping>(overrides: true);
+                tonemapping.mode.value = TonemappingMode.Neutral;
+
+                ColorAdjustments colorAdj = profile.Add<ColorAdjustments>(overrides: true);
+                colorAdj.contrast.value = 12f;
+                colorAdj.saturation.value = 10f;
+
+                Vignette vignette = profile.Add<Vignette>(overrides: true);
+                vignette.intensity.value = 0.16f;
+
+                EditorUtility.SetDirty(profile);
+            }
+            return profile;
+        }
+
+        private static Material EnsureParticleMaterial(string path, Texture2D tex, bool additive)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit");
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (mat.shader != shader)
+            {
+                mat.shader = shader;
+            }
+
+            if (tex != null && mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", additive ? 2f : 0f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = (int)RenderQueue.Transparent;
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static Material EnsureSunShaftMaterial(string path, Texture2D tex)
+        {
+            Material mat = EnsureParticleMaterial(path, tex, additive: true);
+            if (mat.HasProperty("_BaseColor"))
+            {
+                mat.SetColor("_BaseColor", new Color(1.00f, 0.94f, 0.78f, 0.08f));
+            }
+            if (mat.HasProperty("_Cull"))
+            {
+                mat.SetFloat("_Cull", 0f); // Double-sided
+            }
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static Texture2D EnsureSoftParticleTexture(string path)
+        {
+            if (!File.Exists(path))
+            {
+                const int size = 64;
+                Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                Color[] px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float u = (x / (float)(size - 1)) * 2f - 1f;
+                        float v = (y / (float)(size - 1)) * 2f - 1f;
+                        float d = Mathf.Clamp01(1f - Mathf.Sqrt(u * u + v * v));
+                        float a = d * d;
+                        px[y * size + x] = new Color(1f, 1f, 1f, a);
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        private static Texture2D EnsureNormalTexture(string path, float freq, float strength, float seed)
+        {
+            if (!File.Exists(path))
+            {
+                const int size = 128;
+                float[,] h = new float[size, size];
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float nx = x / (float)size * freq;
+                        float ny = y / (float)size * freq;
+                        float v = Mathf.PerlinNoise(nx + seed, ny + seed) * 0.65f
+                                + Mathf.PerlinNoise(nx * 2f + seed + 7f, ny * 2f + seed + 13f) * 0.35f;
+                        h[x, y] = v;
+                    }
+                }
+                SaveHeightToNormalPng(h, size, strength, path);
+            }
+
+            ConfigureAsNormalMap(path);
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        private static Texture2D EnsureWoodNormalTexture(string path)
+        {
+            if (!File.Exists(path))
+            {
+                const int size = 128;
+                float[,] h = new float[size, size];
+                for (int y = 0; y < size; y++)
+                {
+                    float plank = (y % 16 == 0) ? 0f : 0.65f;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float grain = Mathf.PerlinNoise(x * 0.08f + 3f, y * 0.55f + 5f) * 0.35f;
+                        h[x, y] = plank + grain;
+                    }
+                }
+                SaveHeightToNormalPng(h, size, 0.9f, path);
+            }
+
+            ConfigureAsNormalMap(path);
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        private static void SaveHeightToNormalPng(float[,] h, int size, float strength, string path)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            Color[] px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                int ym = (y - 1 + size) % size;
+                int yp = (y + 1) % size;
+                for (int x = 0; x < size; x++)
+                {
+                    int xm = (x - 1 + size) % size;
+                    int xp = (x + 1) % size;
+                    float dx = (h[xm, y] - h[xp, y]) * strength;
+                    float dy = (h[x, ym] - h[x, yp]) * strength;
+                    Vector3 n = new Vector3(dx, dy, 1f).normalized;
+                    px[y * size + x] = new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, 1f);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+        }
+
+        private static void ConfigureAsNormalMap(string path)
+        {
+            TextureImporter importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer != null && importer.textureType != TextureImporterType.NormalMap)
+            {
+                importer.textureType = TextureImporterType.NormalMap;
+                importer.SaveAndReimport();
+            }
+        }
+
+        private static Slider CreateSlider(string name, Transform parent, Vector2 anchor, Vector2 pos, Vector2 size)
+        {
+            GameObject sliderGo = new GameObject(name);
+            sliderGo.transform.SetParent(parent, false);
+            RectTransform rt = sliderGo.AddComponent<RectTransform>();
+            rt.anchorMin = anchor;
+            rt.anchorMax = anchor;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+
+            GameObject bg = CreatePanel("Background", sliderGo.transform,
+                new Vector2(0f, 0.3f), new Vector2(1f, 0.7f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero, new Color(0.16f, 0.22f, 0.34f, 1f));
+            bg.GetComponent<Image>().raycastTarget = false;
+
+            GameObject fillArea = new GameObject("Fill Area");
+            fillArea.transform.SetParent(sliderGo.transform, false);
+            RectTransform faRt = fillArea.AddComponent<RectTransform>();
+            faRt.anchorMin = new Vector2(0f, 0.3f);
+            faRt.anchorMax = new Vector2(1f, 0.7f);
+            faRt.offsetMin = Vector2.zero;
+            faRt.offsetMax = Vector2.zero;
+
+            GameObject fill = CreatePanel("Fill", fillArea.transform,
+                Vector2.zero, Vector2.one, new Vector2(0f, 0.5f),
+                Vector2.zero, Vector2.zero, new Color(0.14f, 0.86f, 1.00f, 1f));
+
+            GameObject handleArea = new GameObject("Handle Slide Area");
+            handleArea.transform.SetParent(sliderGo.transform, false);
+            RectTransform haRt = handleArea.AddComponent<RectTransform>();
+            haRt.anchorMin = Vector2.zero;
+            haRt.anchorMax = Vector2.one;
+            haRt.offsetMin = new Vector2(16f, 0f);
+            haRt.offsetMax = new Vector2(-16f, 0f);
+
+            GameObject handle = CreatePanel("Handle", handleArea.transform,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(36f, 36f), Color.white);
+
+            Slider slider = sliderGo.AddComponent<Slider>();
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.value = 0.85f;
+            slider.fillRect = fill.GetComponent<RectTransform>();
+            slider.handleRect = handle.GetComponent<RectTransform>();
+            slider.targetGraphic = handle.GetComponent<Image>();
+            slider.direction = Slider.Direction.LeftToRight;
+            return slider;
+        }
+
+        private static Button CreateStyledButton(
+            string name, string label, Font font, Transform parent,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 pos, Vector2 size, Color bgColor, int fontSize)
+        {
+            GameObject go = CreatePanel(name, parent, anchorMin, anchorMax, new Vector2(0.5f, 0.5f), pos, size, bgColor);
+            Button btn = go.AddComponent<Button>();
+            btn.targetGraphic = go.GetComponent<Image>();
+            Text txt = CreateLabel("Label", go.transform, font, label, fontSize, TextAnchor.MiddleCenter, Color.white,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            txt.raycastTarget = false;
+            return btn;
+        }
+
+        private static GameObject CreatePanel(
+            string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
+            Vector2 pos, Vector2 size, Color color)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.pivot = pivot;
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            Image img = go.AddComponent<Image>();
+            img.color = color;
+            return go;
+        }
+
+        private static Text CreateLabel(
+            string name, Transform parent, Font font, string content, int fontSize,
+            TextAnchor align, Color color, Vector2 anchorMin, Vector2 anchorMax, Vector2 pos, Vector2 size)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+
+            Text txt = go.AddComponent<Text>();
+            txt.font = font;
+            txt.text = content;
+            txt.fontSize = fontSize;
+            txt.fontStyle = FontStyle.Bold;
+            txt.alignment = align;
+            txt.color = color;
+            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.raycastTarget = false;
+            return txt;
+        }
+    }
+}

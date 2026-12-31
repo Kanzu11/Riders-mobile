@@ -36,6 +36,9 @@ namespace RidersMobile.Player
         private Vector3 smoothedHeading = Vector3.forward;
         private float fovPunchValue;
         private float fovPunchDecaySpeed;
+        private float shakeIntensity;
+        private float shakeTimer;
+        private float shakeDuration = 0.25f;
         private readonly RaycastHit[] sphereHitsBuffer = new RaycastHit[8];
 
         public void Configure(Transform followTarget, Rigidbody followRb, GearSwitcher switcher, Camera targetCamera)
@@ -68,6 +71,13 @@ namespace RidersMobile.Player
         {
             fovPunchValue = Mathf.Max(fovPunchValue, amount);
             fovPunchDecaySpeed = fovPunchValue / Mathf.Max(duration, 0.05f);
+        }
+
+        public void TriggerCameraShake(float intensity, float duration = 0.25f)
+        {
+            shakeIntensity = Mathf.Max(shakeIntensity, intensity);
+            shakeDuration = Mathf.Max(duration, 0.05f);
+            shakeTimer = shakeDuration;
         }
 
         private void LateUpdate()
@@ -115,6 +125,20 @@ namespace RidersMobile.Player
                 transform.rotation,
                 targetRot,
                 Mathf.Clamp01(Time.unscaledDeltaTime * rotationLerpSpeed));
+
+            if (shakeTimer > 0f)
+            {
+                shakeTimer = Mathf.Max(0f, shakeTimer - Time.unscaledDeltaTime);
+                float falloff = shakeDuration > 0.001f ? shakeTimer / shakeDuration : 0f;
+                float t = Time.unscaledTime * 42f;
+                float ox = (Mathf.PerlinNoise(t, 0.17f) - 0.5f) * 2f * shakeIntensity * falloff;
+                float oy = (Mathf.PerlinNoise(0.31f, t) - 0.5f) * 2f * shakeIntensity * falloff;
+                transform.position += transform.right * ox + transform.up * oy;
+                if (shakeTimer <= 0f)
+                {
+                    shakeIntensity = 0f;
+                }
+            }
 
             UpdateDynamicFov(velocity.magnitude);
         }
