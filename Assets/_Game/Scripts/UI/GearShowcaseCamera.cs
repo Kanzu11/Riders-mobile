@@ -1,0 +1,180 @@
+using RidersMobile.Player;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace RidersMobile.UI
+{
+    public class GearShowcaseCamera : MonoBehaviour
+    {
+        [Header("Showcase Targets")]
+        [SerializeField] private Camera showcaseCam;
+        [SerializeField] private Transform turntablePlatform;
+        [SerializeField] private Transform bikeFocusPoint;
+        [SerializeField] private Transform hoverboardFocusPoint;
+        [SerializeField] private Light keyLight;
+        [SerializeField] private Renderer podiumAccentRenderer;
+
+        [Header("Framing")]
+        [SerializeField] private Vector3 cameraOffset = new Vector3(1.1f, 1.55f, -4.4f);
+        [SerializeField] private float autoSpinSpeedDeg = 18f;
+        [SerializeField] private float dragOrbitSensitivity = 0.35f;
+        [SerializeField] private float focusLerpSpeed = 6f;
+        [SerializeField] private float bikeFov = 46f;
+        [SerializeField] private float hoverboardFov = 42f;
+
+        [Header("Map Preview Colors")]
+        [SerializeField] private Color alpineSky = new Color(0.50f, 0.72f, 0.94f, 1f);
+        [SerializeField] private Color alpineSun = new Color(1.00f, 0.97f, 0.92f, 1f);
+        [SerializeField] private Color canyonSky = new Color(0.92f, 0.56f, 0.36f, 1f);
+        [SerializeField] private Color canyonSun = new Color(1.00f, 0.82f, 0.58f, 1f);
+        [SerializeField] private Color pineSky = new Color(0.42f, 0.68f, 0.56f, 1f);
+        [SerializeField] private Color pineSun = new Color(0.98f, 0.95f, 0.78f, 1f);
+
+        private GearType focusedGear = GearType.MountainBike;
+        private Vector3 smoothedFocusPos;
+        private float targetFov = 46f;
+        private Color targetSkyColor;
+        private Color targetSunColor;
+        private Color targetPodiumColor;
+        private float userYawVelocity;
+        private bool isDragging;
+        private float lastPointerX;
+        private MaterialPropertyBlock accentBlock;
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
+        public void Configure(
+            Camera cam,
+            Transform turntable,
+            Transform bikeFocus,
+            Transform hoverFocus,
+            Light sun,
+            Renderer accentRend)
+        {
+            showcaseCam = cam;
+            turntablePlatform = turntable;
+            bikeFocusPoint = bikeFocus;
+            hoverboardFocusPoint = hoverFocus;
+            keyLight = sun;
+            podiumAccentRenderer = accentRend;
+        }
+
+        private void Awake()
+        {
+            if (showcaseCam == null) showcaseCam = GetComponent<Camera>();
+            targetSkyColor = alpineSky;
+            targetSunColor = alpineSun;
+            targetPodiumColor = new Color(1.00f, 0.45f, 0.10f, 1f);
+
+            Transform initialFocus = GetCurrentFocusTransform();
+            if (initialFocus != null)
+            {
+                smoothedFocusPos = initialFocus.position;
+            }
+        }
+
+        public void SetFocusedGear(GearType gear)
+        {
+            focusedGear = gear;
+            targetFov = gear == GearType.MountainBike ? bikeFov : hoverboardFov;
+            targetPodiumColor = gear == GearType.MountainBike
+                ? new Color(1.00f, 0.45f, 0.10f, 1f)
+                : new Color(0.10f, 0.88f, 1.00f, 1f);
+        }
+
+        public void ApplyMapThemePreview(MapId mapId)
+        {
+            switch (mapId)
+            {
+                case MapId.RedCanyon:
+                    targetSkyColor = canyonSky;
+                    targetSunColor = canyonSun;
+                    break;
+                case MapId.PineValley:
+                    targetSkyColor = pineSky;
+                    targetSunColor = pineSun;
+                    break;
+                default:
+                    targetSkyColor = alpineSky;
+                    targetSunColor = alpineSun;
+                    break;
+            }
+        }
+
+        private Transform GetCurrentFocusTransform()
+        {
+            return focusedGear == GearType.MountainBike ? bikeFocusPoint : hoverboardFocusPoint;
+        }
+
+        private void LateUpdate()
+        {
+            HandlePointerDrag();
+
+            if (turntablePlatform != null)
+            {
+                float spinDelta = (isDragging ? userYawVelocity : autoSpinSpeedDeg + userYawVelocity) * Time.unscaledDeltaTime;
+                turntablePlatform.Rotate(0f, spinDelta, 0f, Space.World);
+                userYawVelocity = Mathf.Lerp(userYawVelocity, 0f, Mathf.Clamp01(Time.unscaledDeltaTime * 5f));
+            }
+
+            Transform focus = GetCurrentFocusTransform();
+            if (focus != null)
+            {
+                smoothedFocusPos = Vector3.Lerp(smoothedFocusPos, focus.position, Mathf.Clamp01(Time.unscaledDeltaTime * focusLerpSpeed));
+                Vector3 desiredPos = smoothedFocusPos + cameraOffset;
+                transform.position = Vector3.Lerp(transform.position, desiredPos, Mathf.Clamp01(Time.unscaledDeltaTime * focusLerpSpeed));
+                transform.LookAt(smoothedFocusPos + Vector3.up * 0.15f);
+            }
+
+            if (showcaseCam != null)
+            {
+                showcaseCam.fieldOfView = Mathf.Lerp(showcaseCam.fieldOfView, targetFov, Mathf.Clamp01(Time.unscaledDeltaTime * 5f));
+                showcaseCam.backgroundColor = Color.Lerp(showcaseCam.backgroundColor, targetSkyColor, Mathf.Clamp01(Time.unscaledDeltaTime * 3.5f));
+                RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, targetSkyColor, Mathf.Clamp01(Time.unscaledDeltaTime * 3.5f));
+            }
+
+            if (keyLight != null)
+            {
+                keyLight.color = Color.Lerp(keyLight.color, targetSunColor, Mathf.Clamp01(Time.unscaledDeltaTime * 3.5f));
+            }
+
+            if (podiumAccentRenderer != null)
+            {
+                if (accentBlock == null) accentBlock = new MaterialPropertyBlock();
+                podiumAccentRenderer.GetPropertyBlock(accentBlock);
+                accentBlock.SetColor(BaseColorId, targetPodiumColor);
+                accentBlock.SetColor(EmissionColorId, targetPodiumColor * 1.4f);
+                podiumAccentRenderer.SetPropertyBlock(accentBlock);
+            }
+        }
+
+        private void HandlePointerDrag()
+        {
+            Pointer pointer = Pointer.current;
+            if (pointer == null)
+            {
+                isDragging = false;
+                return;
+            }
+
+            Vector2 pos = pointer.position.ReadValue();
+            bool pressed = pointer.press.isPressed;
+
+            if (pointer.press.wasPressedThisFrame && pos.x > Screen.width * 0.42f)
+            {
+                isDragging = true;
+                lastPointerX = pos.x;
+            }
+            else if (pressed && isDragging)
+            {
+                float dx = pos.x - lastPointerX;
+                lastPointerX = pos.x;
+                userYawVelocity = -dx * dragOrbitSensitivity * 60f;
+            }
+            else if (!pressed)
+            {
+                isDragging = false;
+            }
+        }
+    }
+}

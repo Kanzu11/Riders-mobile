@@ -43,6 +43,7 @@ namespace RidersMobile.Player
 
         public event Action<int, int, float, float> OnTrickLanded;
         public event Action<string> OnWipeout;
+        public event Action OnSummitReset;
 
         private Vector3 summitSpawnPos;
         private Quaternion summitSpawnRot;
@@ -301,11 +302,37 @@ namespace RidersMobile.Player
             OnWipeout?.Invoke(reason);
         }
 
+        public void SetSummitPose(Vector3 position, Quaternion rotation, bool respawnNow = false)
+        {
+            summitSpawnPos = position;
+            summitSpawnRot = rotation;
+            lastSafePos = position;
+            lastSafeRot = rotation;
+            if (respawnNow)
+            {
+                RespawnAtPose(position, rotation);
+            }
+        }
+
+        public void SetSafeCheckpoint(Vector3 position, Quaternion rotation)
+        {
+            lastSafePos = position;
+            lastSafeRot = rotation;
+        }
+
         public void RespawnAtSummit()
         {
+            if (RidersMobile.World.WorldStreamer.Instance != null &&
+                RidersMobile.World.CheckpointSystem.Instance != null)
+            {
+                RidersMobile.World.CheckpointSystem.Instance.TeleportToPeak();
+                return;
+            }
+
             lastSafePos = summitSpawnPos;
             lastSafeRot = summitSpawnRot;
             RespawnAtPose(summitSpawnPos, summitSpawnRot);
+            OnSummitReset?.Invoke();
         }
 
         private void RespawnAtPose(Vector3 position, Quaternion rotation)

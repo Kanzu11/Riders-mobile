@@ -1,0 +1,117 @@
+using UnityEngine;
+
+namespace RidersMobile.Player
+{
+    public enum MapId
+    {
+        AlpinePeaks = 0,
+        RedCanyon = 1,
+        PineValley = 2
+    }
+
+    public enum GameMode
+    {
+        FreeRoam = 0,
+        TimeTrial = 1
+    }
+
+    public static class GameSessionConfig
+    {
+        private const string PrefSelectedMap = "RidersMobile_SelectedMap";
+        private const string PrefSelectedMode = "RidersMobile_SelectedMode";
+        private const string PrefSelectedGear = "RidersMobile_SelectedGear";
+
+        private static bool initialized;
+        private static MapId selectedMap = MapId.AlpinePeaks;
+        private static GameMode selectedMode = GameMode.FreeRoam;
+        private static GearType selectedStartingGear = GearType.MountainBike;
+
+        public static MapId SelectedMap
+        {
+            get
+            {
+                EnsureInitialized();
+                return selectedMap;
+            }
+            set
+            {
+                EnsureInitialized();
+                selectedMap = value;
+                PlayerPrefs.SetInt(PrefSelectedMap, (int)value);
+                PlayerPrefs.Save();
+            }
+        }
+
+        public static GameMode SelectedMode
+        {
+            get
+            {
+                EnsureInitialized();
+                return selectedMode;
+            }
+            set
+            {
+                EnsureInitialized();
+                selectedMode = value;
+                PlayerPrefs.SetInt(PrefSelectedMode, (int)value);
+                PlayerPrefs.Save();
+            }
+        }
+
+        public static GearType SelectedStartingGear
+        {
+            get
+            {
+                EnsureInitialized();
+                return selectedStartingGear;
+            }
+            set
+            {
+                EnsureInitialized();
+                selectedStartingGear = value;
+                PlayerPrefs.SetInt(PrefSelectedGear, (int)value);
+                PlayerPrefs.Save();
+            }
+        }
+
+        private static void EnsureInitialized()
+        {
+            if (initialized)
+            {
+                return;
+            }
+
+            selectedMap = (MapId)Mathf.Clamp(PlayerPrefs.GetInt(PrefSelectedMap, 0), 0, 2);
+            selectedMode = (GameMode)Mathf.Clamp(PlayerPrefs.GetInt(PrefSelectedMode, 0), 0, 1);
+            selectedStartingGear = (GearType)Mathf.Clamp(PlayerPrefs.GetInt(PrefSelectedGear, 0), 0, 1);
+            initialized = true;
+        }
+
+        public static string GetMapDisplayName(MapId mapId)
+        {
+            switch (mapId)
+            {
+                case MapId.AlpinePeaks: return "ALPINE PEAKS";
+                case MapId.RedCanyon: return "RED CANYON";
+                case MapId.PineValley: return "PINE VALLEY";
+                default: return "ALPINE PEAKS";
+            }
+        }
+
+        public static string GetMapScenePrefix(MapId mapId)
+        {
+            switch (mapId)
+            {
+                case MapId.AlpinePeaks: return "AlpinePeaks";
+                case MapId.RedCanyon: return "RedCanyon";
+                case MapId.PineValley: return "PineValley";
+                default: return "AlpinePeaks";
+            }
+        }
+
+        public static string GetModeDisplayName(GameMode mode)
+        {
+            return mode == GameMode.TimeTrial ? "TIME-TRIAL" : "FREE-ROAM";
+        }
+    }
+}

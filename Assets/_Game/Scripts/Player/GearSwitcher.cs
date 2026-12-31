@@ -125,6 +125,19 @@ namespace RidersMobile.Player
             inputSubscribed = false;
         }
 
+        public void SetGearImmediate(GearType targetGear)
+        {
+            if (slowMoRoutine != null)
+            {
+                StopCoroutine(slowMoRoutine);
+                slowMoRoutine = null;
+            }
+
+            RestoreNormalTimeScale();
+            ApplyGearState(targetGear, preserveVelocity: false);
+            OnGearSwitched?.Invoke(CurrentGear);
+        }
+
         public void SwitchGear()
         {
             if (Time.unscaledTime - lastSwitchRealtime < switchCooldownRealtime)

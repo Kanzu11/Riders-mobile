@@ -6,11 +6,50 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_Game/Scenes/MainMenu.unity
+    guid: cd8b6250e701448439509a569b3f82b6
+  - enabled: 1
+    path: Assets/_Game/Scenes/OpenWorldCore.unity
+    guid: a993b64687a044547912ad6ab82f67a6
+  - enabled: 1
+    path: Assets/_Game/Scenes/Chunks/AlpinePeaks_Chunk0.unity
+    guid: 52fe28ff1f392d64d8a8e0f3e0e1f87a
+  - enabled: 1
+    path: Assets/_Game/Scenes/Chunks/AlpinePeaks_Chunk1.unity
+    guid: 9e61ec08f26262c44a0ee5f7a0d30006
+  - enabled: 1
+    path: Assets/_Game/Scenes/Chunks/AlpinePeaks_Chunk2.unity
+    guid: a7707ca1534ffb842b9fdf3826c982eb
+  - enabled: 1
+    path: Assets/_Game/Scenes/Chunks/AlpinePeaks_Chunk3.unity
+    guid: 8c5faf787391eff4abdacaf47396c404
+  - enabled: 1
+    path: Assets/_Game/Scenes/Chunks/RedCanyon_Chunk0.unity
+    guid: 90212dbfd1d31894bb9ea2c4fcabf84f
+  - enabled: 1
+    path: Assets/_Game/Scenes/Chunks/RedCanyon_Chunk1.unity
+    guid: 3b6f9cb1811882c4cab708f430ad14d4
+  - enabled: 1
+    path: Assets/_Game/Scenes/Chunks/RedCanyon_Chunk2.unity
+    guid: d037b981ce1e2b7439e16132f3e3987c
+  - enabled: 1
+    path: Assets/_Game/Scenes/Chunks/RedCanyon_Chunk3.unity
+    guid: 34c9fec35bb42f64aafb6a99195d81af
+  - enabled: 1
+    path: Assets/_Game/Scenes/Chunks/PineValley_Chunk0.unity
+    guid: f8b3510411211ca40b99cd2930f3e438
+  - enabled: 1
+    path: Assets/_Game/Scenes/Chunks/PineValley_Chunk1.unity
+    guid: 61efc833f39772041a40e31a9fdb53be
+  - enabled: 1
+    path: Assets/_Game/Scenes/Chunks/PineValley_Chunk2.unity
+    guid: 4a8bf173cc1960c47aee02c278f27be4
+  - enabled: 1
+    path: Assets/_Game/Scenes/Chunks/PineValley_Chunk3.unity
+    guid: b51e7bc3a9d557c448c812b89510b379
+  - enabled: 1
     path: Assets/_Game/Scenes/PrototypeMountain.unity
     guid: 32289f281a34e2a468f2c9a353e3651a
-  - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0
