@@ -25,9 +25,12 @@ namespace RidersMobile.World
         public Vector3 peakSpawnPosition;
         public Vector3 peakSpawnEuler;
         public Color skyBackgroundColor = new Color(0.56f, 0.74f, 0.94f, 1f);
+        public Material skyboxMaterial;
         public Color fogColor = new Color(0.76f, 0.86f, 0.96f, 1f);
         public float fogStartDistance = 160f;
         public float fogEndDistance = 640f;
+        public float fogDensity = 0.0019f;
+        public Vector3 sunEulerAngles = new Vector3(40f, -32f, 0f);
         public Color sunLightColor = new Color(1.0f, 0.96f, 0.90f, 1f);
         public float sunIntensity = 1.45f;
         public Color ambientLightColor = new Color(0.55f, 0.64f, 0.78f, 1f);
@@ -161,15 +164,19 @@ namespace RidersMobile.World
 
         private void ApplyMapAtmosphere(MapWorldDefinition map)
         {
+            if (map.skyboxMaterial != null)
+            {
+                RenderSettings.skybox = map.skyboxMaterial;
+            }
+
             RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = map.fogColor;
-            RenderSettings.fogStartDistance = map.fogStartDistance;
-            RenderSettings.fogEndDistance = map.fogEndDistance;
-            RenderSettings.ambientLight = map.ambientLightColor;
+            RenderSettings.fogDensity = map.fogDensity > 0.0001f ? map.fogDensity : 0.0019f;
 
             if (directionalSun != null)
             {
+                directionalSun.transform.rotation = Quaternion.Euler(map.sunEulerAngles);
                 directionalSun.color = map.sunLightColor;
                 directionalSun.intensity = map.sunIntensity;
                 RenderSettings.sun = directionalSun;
@@ -177,8 +184,22 @@ namespace RidersMobile.World
 
             if (mainCamera != null)
             {
-                mainCamera.clearFlags = CameraClearFlags.SolidColor;
+                mainCamera.clearFlags = map.skyboxMaterial != null ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
                 mainCamera.backgroundColor = map.skyBackgroundColor;
+            }
+
+            if (map.skyboxMaterial != null)
+            {
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
+                RenderSettings.ambientIntensity = 1.0f;
+                RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Skybox;
+                RenderSettings.defaultReflectionResolution = 128;
+                RenderSettings.reflectionIntensity = 1.0f;
+                DynamicGI.UpdateEnvironment();
+            }
+            else
+            {
+                RenderSettings.ambientLight = map.ambientLightColor;
             }
         }
 

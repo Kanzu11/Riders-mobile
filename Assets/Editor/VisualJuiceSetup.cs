@@ -27,8 +27,10 @@ namespace RidersMobile.Editor
             public Material vfxAdditiveMat;
             public Material vfxAlphaMat;
             public Material sunShaftMat;
+            public Material contactShadowMat;
             public VolumeProfile volumeProfile;
             public AssetSwapPalette palette;
+            public ScriptableRendererFeature[] ssaoFeatures;
         }
 
         public static VfxAssets EnsureAllAssets()
@@ -51,9 +53,144 @@ namespace RidersMobile.Editor
                 $"{MaterialsDir}/Mat_VfxAlpha.mat", assets.softParticleTex, additive: false);
             assets.sunShaftMat = EnsureSunShaftMaterial(
                 $"{MaterialsDir}/Mat_SunShaft.mat", assets.softParticleTex);
+            assets.contactShadowMat = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsDir}/Mat_ContactShadowAO.mat");
             assets.volumeProfile = EnsureMobileVolumeProfile();
+            assets.ssaoFeatures = ConfigureMobileSSAO();
 
             return assets;
+        }
+
+        public static ScriptableRendererFeature[] ConfigureMobileSSAO()
+        {
+            var features = new System.Collections.Generic.List<ScriptableRendererFeature>();
+            string[] rendererPaths =
+            {
+                "Assets/Settings/Mobile_Renderer.asset",
+                "Assets/Settings/PC_Renderer.asset"
+            };
+
+            foreach (string path in rendererPaths)
+            {
+                UniversalRendererData rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(path);
+                if (rendererData == null) continue;
+
+                bool isMobile = path.Contains("Mobile_Renderer");
+                ScriptableRendererFeature ssao = null;
+
+                foreach (ScriptableRendererFeature existing in rendererData.rendererFeatures)
+                {
+                    if (existing != null && existing.GetType() == typeof(ScreenSpaceAmbientOcclusion))
+                    {
+                        ssao = existing;
+                        break;
+                    }
+                }
+
+                if (ssao == null)
+                {
+                    ssao = ScriptableObject.CreateInstance<ScreenSpaceAmbientOcclusion>();
+                    ssao.name = "ScreenSpaceAmbientOcclusion";
+                    AssetDatabase.AddObjectToAsset(ssao, rendererData);
+
+                    SerializedObject rendererSO = new SerializedObject(rendererData);
+                    SerializedProperty featList = rendererSO.FindProperty("m_RendererFeatures");
+                    SerializedProperty featMap = rendererSO.FindProperty("m_RendererFeatureMap");
+
+                    int idx = featList.arraySize;
+                    featList.InsertArrayElementAtIndex(idx);
+                    featList.GetArrayElementAtIndex(idx).objectReferenceValue = ssao;
+
+                    if (featMap != null)
+                    {
+                        if (AssetDatabase.TryGetGUIDAndLocalFileIdentifier(ssao, out _, out long localId))
+                        {
+                            featMap.InsertArrayElementAtIndex(featMap.arraySize);
+                            featMap.GetArrayElementAtIndex(featMap.arraySize - 1).longValue = localId;
+                        }
+                    }
+
+                    rendererSO.ApplyModifiedPropertiesWithoutUndo();
+                    EditorUtility.SetDirty(rendererData);
+                }
+
+                // Configure mobile-tuned SSAO settings on both renderers (tighter budget on Mobile_Renderer)
+                SerializedObject ssaoSO = new SerializedObject(ssao);
+                SerializedProperty activeProp = ssaoSO.FindProperty("m_Active");
+                if (activeProp != null) activeProp.boolValue = true;
+
+                SerializedProperty settings = ssaoSO.FindProperty("m_Settings");
+                if (settings != null)
+                {
+                    SetIntProp(settings, "AOMethod", 0);                 // BlueNoise
+                    SetBoolProp(settings, "Downsample", true);           // Half Resolution
+                    SetBoolProp(settings, "AfterOpaque", true);          // After Opaque (fast mobile path)
+                    SetIntProp(settings, "Source", 1);                   // DepthNormals
+                    SetIntProp(settings, "NormalSamples", 0);            // Low
+                    SetIntProp(settings, "Samples", isMobile ? 2 : 2);   // Low = 4 samples (enum: High=0, Med=1, Low=2)
+                    SetIntProp(settings, "BlurQuality", 2);              // Low (Kawase)
+                    SetFloatProp(settings, "Intensity", 0.45f);
+                    SetFloatProp(settings, "Radius", 0.35f);
+                    SetFloatProp(settings, "DirectLightingStrength", 0.15f);
+                    SetFloatProp(settings, "Falloff", 90f);
+                    SetIntProp(settings, "SampleCount", -1);             // Disable legacy migration overwrite
+                }
+
+                ssaoSO.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(ssao);
+                rendererData.SetDirty();
+                features.Add(ssao);
+            }
+
+            // Ensure URP shader prefiltering keeps SSAO DepthNormals / BlueNoise / Low keywords in Android builds
+            string[] rpAssetPaths =
+            {
+                "Assets/Settings/Mobile_RPAsset.asset",
+                "Assets/Settings/PC_RPAsset.asset"
+            };
+            foreach (string rpPath in rpAssetPaths)
+            {
+                UniversalRenderPipelineAsset rp = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(rpPath);
+                if (rp == null) continue;
+                SerializedObject rpSO = new SerializedObject(rp);
+                SetIntProp(rpSO, "m_PrefilteringModeScreenSpaceOcclusion", 1); // Select (keeps ON and OFF variants)
+                SetBoolProp(rpSO, "m_PrefilterSSAODepthNormals", false);
+                SetBoolProp(rpSO, "m_PrefilterSSAOBlueNoise", false);
+                SetBoolProp(rpSO, "m_PrefilterSSAOSampleCountLow", false);
+                rpSO.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(rp);
+            }
+
+            return features.ToArray();
+        }
+
+        private static void SetIntProp(SerializedProperty root, string name, int value)
+        {
+            SerializedProperty p = root.FindPropertyRelative(name);
+            if (p != null) p.intValue = value;
+        }
+
+        private static void SetIntProp(SerializedObject root, string name, int value)
+        {
+            SerializedProperty p = root.FindProperty(name);
+            if (p != null) p.intValue = value;
+        }
+
+        private static void SetBoolProp(SerializedProperty root, string name, bool value)
+        {
+            SerializedProperty p = root.FindPropertyRelative(name);
+            if (p != null) p.boolValue = value;
+        }
+
+        private static void SetBoolProp(SerializedObject root, string name, bool value)
+        {
+            SerializedProperty p = root.FindProperty(name);
+            if (p != null) p.boolValue = value;
+        }
+
+        private static void SetFloatProp(SerializedProperty root, string name, float value)
+        {
+            SerializedProperty p = root.FindPropertyRelative(name);
+            if (p != null) p.floatValue = value;
         }
 
         public static void ApplyNormalAndSheen(Material mat, Texture2D normalMap, float bumpScale, float smoothness, float metallic = 0f)
@@ -190,10 +327,34 @@ namespace RidersMobile.Editor
                 wRend.velocityScale = 0.08f;
             }
 
+            // Grounded dynamic contact-shadow decal (Layer 1 Mobile AO)
+            Transform contactShadowTf = null;
+            Renderer contactShadowRend = null;
+            if (assets.contactShadowMat != null)
+            {
+                GameObject shadowQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                shadowQuad.name = "VFX_ContactShadow";
+                shadowQuad.transform.SetParent(vfxRoot.transform, false);
+                shadowQuad.transform.localPosition = new Vector3(0f, 0.05f, 0f);
+                shadowQuad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                shadowQuad.transform.localScale = new Vector3(1.85f, 2.75f, 1f);
+                Collider sc = shadowQuad.GetComponent<Collider>();
+                if (sc != null) Object.DestroyImmediate(sc);
+                contactShadowRend = shadowQuad.GetComponent<Renderer>();
+                if (contactShadowRend != null)
+                {
+                    contactShadowRend.sharedMaterial = assets.contactShadowMat;
+                    contactShadowRend.shadowCastingMode = ShadowCastingMode.Off;
+                    contactShadowRend.receiveShadows = false;
+                }
+                contactShadowTf = shadowQuad.transform;
+            }
+
             VehicleVFXController vfx = playerRig.GetComponent<VehicleVFXController>();
             if (vfx == null) vfx = playerRig.AddComponent<VehicleVFXController>();
             vfx.Configure(playerRb, gearSwitcher, trickSystem, actionCam, streamer,
-                windStreaks, groundSpray, switchBurst, underglow, leftTrail, rightTrail, bikeTrail);
+                windStreaks, groundSpray, switchBurst, underglow, leftTrail, rightTrail, bikeTrail,
+                contactShadowTf, contactShadowRend);
         }
 
         public static void AttachAudioAndHaptics(
@@ -201,7 +362,8 @@ namespace RidersMobile.Editor
             Rigidbody playerRb,
             GearSwitcher gearSwitcher,
             TrickSystem trickSystem,
-            CheckpointSystem checkpointSystem)
+            CheckpointSystem checkpointSystem,
+            ScriptableRendererFeature[] ssaoFeatures = null)
         {
             ProceduralAudioManager audio = host.GetComponent<ProceduralAudioManager>();
             if (audio == null) audio = host.AddComponent<ProceduralAudioManager>();
@@ -210,6 +372,10 @@ namespace RidersMobile.Editor
             HapticsManager haptics = host.GetComponent<HapticsManager>();
             if (haptics == null) haptics = host.AddComponent<HapticsManager>();
             haptics.Configure(gearSwitcher, trickSystem, checkpointSystem);
+
+            GraphicsQualityManager gfx = host.GetComponent<GraphicsQualityManager>();
+            if (gfx == null) gfx = host.AddComponent<GraphicsQualityManager>();
+            gfx.Configure(ssaoFeatures);
         }
 
         public static PauseSettingsUI BuildPauseSettingsOverlay(
@@ -232,10 +398,10 @@ namespace RidersMobile.Editor
 
             GameObject card = CreatePanel("Card", overlay.transform,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(580f, showMainMenuButton ? 520f : 440f),
+                Vector2.zero, new Vector2(580f, showMainMenuButton ? 608f : 540f),
                 new Color(0.08f, 0.12f, 0.20f, 0.96f));
 
-            CreateLabel("Title", card.transform, uiFont, "AUDIO & HAPTICS", 34, TextAnchor.MiddleCenter, Color.white,
+            CreateLabel("Title", card.transform, uiFont, "SETTINGS", 34, TextAnchor.MiddleCenter, Color.white,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -54f), new Vector2(460f, 48f));
 
             // Volume slider row
@@ -261,6 +427,12 @@ namespace RidersMobile.Editor
                 new Color(0.14f, 0.78f, 0.42f, 0.94f), 24);
             Text hapticsLabel = hapticsBtn.GetComponentInChildren<Text>();
 
+            // Graphics Quality (SSAO) toggle
+            Button graphicsBtn = CreateStyledButton("Btn_GraphicsToggle", "GRAPHICS: HIGH (SSAO)", uiFont, card.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -392f), new Vector2(460f, 62f),
+                new Color(0.14f, 0.78f, 0.42f, 0.94f), 22);
+            Text graphicsLabel = graphicsBtn.GetComponentInChildren<Text>();
+
             // Resume button
             Button resumeBtn = CreateStyledButton("Btn_Resume", "RESUME", uiFont, card.transform,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
@@ -282,7 +454,8 @@ namespace RidersMobile.Editor
                 openBtn, overlay, volumeSlider, volValueText,
                 muteBtn, muteLabel, muteBtn.GetComponent<Image>(),
                 hapticsBtn, hapticsLabel, hapticsBtn.GetComponent<Image>(),
-                resumeBtn, menuBtn, pauseTimeWhenOpen);
+                resumeBtn, menuBtn, pauseTimeWhenOpen,
+                graphicsBtn, graphicsLabel, graphicsBtn.GetComponent<Image>());
             return ui;
         }
 

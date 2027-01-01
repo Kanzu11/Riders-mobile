@@ -1,4 +1,5 @@
 using RidersMobile.Player;
+using RidersMobile.World;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -30,12 +31,20 @@ namespace RidersMobile.UI
         [SerializeField] private Color pineSky = new Color(0.42f, 0.68f, 0.56f, 1f);
         [SerializeField] private Color pineSun = new Color(0.98f, 0.95f, 0.78f, 1f);
 
+        [Header("HDRI Skyboxes")]
+        [SerializeField] private Material alpineSkybox;
+        [SerializeField] private Material canyonSkybox;
+        [SerializeField] private Material pineSkybox;
+
         private GearType focusedGear = GearType.MountainBike;
         private Vector3 smoothedFocusPos;
         private float targetFov = 46f;
         private Color targetSkyColor;
         private Color targetSunColor;
+        private Quaternion targetSunRot = Quaternion.Euler(40f, -32f, 0f);
+        private float targetSunIntensity = 1.5f;
         private Color targetPodiumColor;
+        private MapId? currentPreviewMap;
         private float userYawVelocity;
         private bool isDragging;
         private float lastPointerX;
@@ -49,7 +58,10 @@ namespace RidersMobile.UI
             Transform bikeFocus,
             Transform hoverFocus,
             Light sun,
-            Renderer accentRend)
+            Renderer accentRend,
+            Material alpineSky = null,
+            Material canyonSky = null,
+            Material pineSky = null)
         {
             showcaseCam = cam;
             turntablePlatform = turntable;
@@ -57,6 +69,9 @@ namespace RidersMobile.UI
             hoverboardFocusPoint = hoverFocus;
             keyLight = sun;
             podiumAccentRenderer = accentRend;
+            alpineSkybox = alpineSky;
+            canyonSkybox = canyonSky;
+            pineSkybox = pineSky;
         }
 
         private void Awake()
@@ -84,20 +99,48 @@ namespace RidersMobile.UI
 
         public void ApplyMapThemePreview(MapId mapId)
         {
+            ProceduralHDRISkyGenerator.BiomeSkyPreset preset = ProceduralHDRISkyGenerator.GetPreset(mapId);
+            targetSunRot = Quaternion.Euler(preset.sunEulerAngles);
+            targetSunColor = preset.sunColor;
+            targetSunIntensity = preset.sunIntensity;
+            targetSkyColor = preset.fogColor;
+
+            Material chosenSky = null;
             switch (mapId)
             {
                 case MapId.RedCanyon:
-                    targetSkyColor = canyonSky;
-                    targetSunColor = canyonSun;
+                    chosenSky = canyonSkybox;
                     break;
                 case MapId.PineValley:
-                    targetSkyColor = pineSky;
-                    targetSunColor = pineSun;
+                    chosenSky = pineSkybox;
                     break;
                 default:
-                    targetSkyColor = alpineSky;
-                    targetSunColor = alpineSun;
+                    chosenSky = alpineSkybox;
                     break;
+            }
+
+            if (chosenSky != null)
+            {
+                bool changed = !currentPreviewMap.HasValue || currentPreviewMap.Value != mapId || RenderSettings.skybox != chosenSky;
+                currentPreviewMap = mapId;
+                RenderSettings.skybox = chosenSky;
+                if (showcaseCam != null)
+                {
+                    showcaseCam.clearFlags = CameraClearFlags.Skybox;
+                }
+                if (changed)
+                {
+                    RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
+                    RenderSettings.ambientIntensity = 1.0f;
+                    RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Skybox;
+                    RenderSettings.defaultReflectionResolution = 128;
+                    RenderSettings.reflectionIntensity = 1.0f;
+                    DynamicGI.UpdateEnvironment();
+                }
+            }
+            else if (showcaseCam != null)
+            {
+                showcaseCam.clearFlags = CameraClearFlags.SolidColor;
             }
         }
 
@@ -136,6 +179,8 @@ namespace RidersMobile.UI
             if (keyLight != null)
             {
                 keyLight.color = Color.Lerp(keyLight.color, targetSunColor, Mathf.Clamp01(Time.unscaledDeltaTime * 3.5f));
+                keyLight.intensity = Mathf.Lerp(keyLight.intensity, targetSunIntensity, Mathf.Clamp01(Time.unscaledDeltaTime * 3.5f));
+                keyLight.transform.rotation = Quaternion.Slerp(keyLight.transform.rotation, targetSunRot, Mathf.Clamp01(Time.unscaledDeltaTime * 3.5f));
             }
 
             if (podiumAccentRenderer != null)

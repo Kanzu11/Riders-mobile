@@ -37,17 +37,23 @@ namespace RidersMobile.Player
                 return;
             }
 
-            if (palette.CustomBikePrefab != null && bikeVisualRoot != null)
+            // Preserve rigged GLB bike, hoverboard and rider driven by RiderAnimationDriver
+            bool hasRiggedGlb = GetComponent<RiderAnimationDriver>() != null;
+
+            if (palette.CustomBikePrefab != null && bikeVisualRoot != null &&
+                !(hasRiggedGlb && bikeVisualRoot.Find("mountain_bike") != null))
             {
                 ReplaceVisualChildren(bikeVisualRoot, palette.CustomBikePrefab);
             }
 
-            if (palette.CustomHoverboardPrefab != null && hoverboardVisualRoot != null)
+            if (palette.CustomHoverboardPrefab != null && hoverboardVisualRoot != null &&
+                !(hasRiggedGlb && hoverboardVisualRoot.Find("hoverboard") != null))
             {
                 ReplaceVisualChildren(hoverboardVisualRoot, palette.CustomHoverboardPrefab);
             }
 
-            if (palette.CustomRiderPrefab != null)
+            if (palette.CustomRiderPrefab != null &&
+                !(hasRiggedGlb && transform.Find("rider_character") != null))
             {
                 if (bikeRiderAnchor != null)
                 {

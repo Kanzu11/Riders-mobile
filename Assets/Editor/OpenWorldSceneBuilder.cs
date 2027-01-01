@@ -31,15 +31,20 @@ namespace RidersMobile.Editor
             public MapId mapId;
             public string displayName;
             public string prefix;
+            public Material terrainMat;
             public Material slopeMat;
             public Material cliffMat;
             public Material bermMat;
             public Material rampMat;
             public Material propAccentMat;
             public Material propTrunkMat;
+            public Material skyboxMat;
+            public Vector3 sunEulerAngles;
             public Color skyColor;
             public Color fogColor;
+            public float fogDensity;
             public Color sunColor;
+            public float sunIntensity;
             public Color ambientColor;
             public float pitchBase;
             public float slopeWidth;
@@ -48,8 +53,20 @@ namespace RidersMobile.Editor
         [MenuItem("Tools/Build Multi-Map Open World")]
         public static void BuildMultiMapOpenWorld()
         {
+            // Ensure all GLB models are decoded & imported before wiring PlayerRig and scenes
+            RidersMobile.EditorTools.GlbRiderSetup.DecodeMissingModelsSync();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
+
             // Ensure base PlayerRig prefab, AppIcon, and Android 13 PlayerSettings are built first
             PrototypeSceneBuilder.BuildPrototypeScene();
+
+            // Explicitly enforce v0.5.0 / versionCode 6
+            PlayerSettings.bundleVersion = "0.5.0";
+            PlayerSettings.Android.bundleVersionCode = 6;
+
+            // Wire rigged GLB bike, +Z hoverboard, animated rider_character & environment prefabs
+            RidersMobile.EditorTools.GlbRiderSetup.Setup();
+            RidersMobile.EditorTools.GlbRiderSetup.BuildEnvironmentPrefabs();
 
             if (!Directory.Exists(ChunksDir))
             {
@@ -79,6 +96,16 @@ namespace RidersMobile.Editor
             Material matPodium = CreateOrUpdateLitMaterial("Mat_ShowcasePodium", new Color(0.12f, 0.15f, 0.20f), 0.60f);
             Material matPodiumRing = CreateOrUpdateLitMaterial("Mat_ShowcaseRing", new Color(1.00f, 0.45f, 0.10f), 0.80f, new Color(1.00f, 0.45f, 0.10f) * 1.5f);
 
+            // Generate 512x512 procedural PBR maps, BiomeTriplanarLit materials & ContactShadow AO decal
+            ProceduralPBRTextureGenerator.GeneratedPBRAssets pbrAssets = ProceduralPBRTextureGenerator.GenerateAll();
+
+            // Generate 1024x512 HDRI panoramic sky EXRs & Skybox/Panoramic materials
+            ProceduralHDRISkyGenerator.GeneratedSkyAssets skyAssets = ProceduralHDRISkyGenerator.GenerateAll();
+
+            ProceduralHDRISkyGenerator.BiomeSkyPreset alpineSkyPreset = ProceduralHDRISkyGenerator.GetPreset(MapId.AlpinePeaks);
+            ProceduralHDRISkyGenerator.BiomeSkyPreset canyonSkyPreset = ProceduralHDRISkyGenerator.GetPreset(MapId.RedCanyon);
+            ProceduralHDRISkyGenerator.BiomeSkyPreset pineSkyPreset = ProceduralHDRISkyGenerator.GetPreset(MapId.PineValley);
+
             // Build 3 biome palettes
             BiomePalette[] biomes =
             {
@@ -87,15 +114,20 @@ namespace RidersMobile.Editor
                     mapId = MapId.AlpinePeaks,
                     displayName = "ALPINE PEAKS",
                     prefix = "AlpinePeaks",
-                    slopeMat = CreateOrUpdateLitMaterial("Mat_SnowSlope", new Color(0.90f, 0.94f, 0.98f), 0.25f),
-                    cliffMat = CreateOrUpdateLitMaterial("Mat_RockCliff", new Color(0.24f, 0.28f, 0.34f), 0.12f),
-                    bermMat = CreateOrUpdateLitMaterial("Mat_SideRail", new Color(0.76f, 0.85f, 0.94f), 0.22f),
+                    terrainMat = pbrAssets.alpineTerrainMat,
+                    slopeMat = CreateOrUpdateLitMaterial("Mat_SnowSlope", new Color(0.95f, 0.98f, 1.00f), 0.65f),
+                    cliffMat = CreateOrUpdateLitMaterial("Mat_RockCliff", new Color(0.62f, 0.68f, 0.76f), 0.28f),
+                    bermMat = CreateOrUpdateLitMaterial("Mat_SideRail", new Color(0.76f, 0.85f, 0.94f), 0.40f),
                     rampMat = CreateOrUpdateLitMaterial("Mat_JumpRamp", new Color(1.00f, 0.45f, 0.10f), 0.35f),
-                    propAccentMat = CreateOrUpdateLitMaterial("Mat_AlpineIce", new Color(0.56f, 0.86f, 1.00f), 0.80f),
+                    propAccentMat = CreateOrUpdateLitMaterial("Mat_AlpineIce", new Color(0.56f, 0.86f, 1.00f), 0.85f),
                     propTrunkMat = CreateOrUpdateLitMaterial("Mat_SlalomGate", new Color(0.92f, 0.22f, 0.18f), 0.30f),
-                    skyColor = new Color(0.50f, 0.72f, 0.94f, 1f),
-                    fogColor = new Color(0.76f, 0.86f, 0.96f, 1f),
-                    sunColor = new Color(1.00f, 0.97f, 0.92f, 1f),
+                    skyboxMat = skyAssets.alpineSkybox,
+                    sunEulerAngles = alpineSkyPreset.sunEulerAngles,
+                    skyColor = alpineSkyPreset.horizonColor,
+                    fogColor = alpineSkyPreset.fogColor,
+                    fogDensity = alpineSkyPreset.fogDensity,
+                    sunColor = alpineSkyPreset.sunColor,
+                    sunIntensity = alpineSkyPreset.sunIntensity,
                     ambientColor = new Color(0.55f, 0.64f, 0.78f, 1f),
                     pitchBase = 26f,
                     slopeWidth = 40f
@@ -105,15 +137,20 @@ namespace RidersMobile.Editor
                     mapId = MapId.RedCanyon,
                     displayName = "RED CANYON",
                     prefix = "RedCanyon",
-                    slopeMat = CreateOrUpdateLitMaterial("Mat_CanyonSlope", new Color(0.85f, 0.41f, 0.24f), 0.16f),
-                    cliffMat = CreateOrUpdateLitMaterial("Mat_CanyonCliff", new Color(0.43f, 0.16f, 0.12f), 0.10f),
+                    terrainMat = pbrAssets.canyonTerrainMat,
+                    slopeMat = CreateOrUpdateLitMaterial("Mat_CanyonSlope", new Color(1.00f, 0.84f, 0.72f), 0.16f),
+                    cliffMat = CreateOrUpdateLitMaterial("Mat_CanyonCliff", new Color(0.62f, 0.30f, 0.20f), 0.14f),
                     bermMat = CreateOrUpdateLitMaterial("Mat_CanyonBerm", new Color(0.89f, 0.58f, 0.32f), 0.14f),
                     rampMat = CreateOrUpdateLitMaterial("Mat_CanyonRamp", new Color(1.00f, 0.68f, 0.10f), 0.35f),
                     propAccentMat = CreateOrUpdateLitMaterial("Mat_CanyonSandstone", new Color(0.68f, 0.26f, 0.16f), 0.12f),
                     propTrunkMat = CreateOrUpdateLitMaterial("Mat_CanyonBanner", new Color(0.98f, 0.84f, 0.22f), 0.30f),
-                    skyColor = new Color(0.92f, 0.56f, 0.36f, 1f),
-                    fogColor = new Color(0.92f, 0.64f, 0.46f, 1f),
-                    sunColor = new Color(1.00f, 0.82f, 0.58f, 1f),
+                    skyboxMat = skyAssets.canyonSkybox,
+                    sunEulerAngles = canyonSkyPreset.sunEulerAngles,
+                    skyColor = canyonSkyPreset.horizonColor,
+                    fogColor = canyonSkyPreset.fogColor,
+                    fogDensity = canyonSkyPreset.fogDensity,
+                    sunColor = canyonSkyPreset.sunColor,
+                    sunIntensity = canyonSkyPreset.sunIntensity,
                     ambientColor = new Color(0.68f, 0.48f, 0.38f, 1f),
                     pitchBase = 28f,
                     slopeWidth = 44f
@@ -123,35 +160,36 @@ namespace RidersMobile.Editor
                     mapId = MapId.PineValley,
                     displayName = "PINE VALLEY",
                     prefix = "PineValley",
-                    slopeMat = CreateOrUpdateLitMaterial("Mat_PineSlope", new Color(0.24f, 0.48f, 0.28f), 0.14f),
-                    cliffMat = CreateOrUpdateLitMaterial("Mat_PineCliff", new Color(0.21f, 0.27f, 0.23f), 0.12f),
+                    terrainMat = pbrAssets.pineTerrainMat,
+                    slopeMat = CreateOrUpdateLitMaterial("Mat_PineSlope", new Color(0.58f, 0.84f, 0.52f), 0.16f),
+                    cliffMat = CreateOrUpdateLitMaterial("Mat_PineCliff", new Color(0.54f, 0.60f, 0.56f), 0.22f),
                     bermMat = CreateOrUpdateLitMaterial("Mat_PineBerm", new Color(0.32f, 0.42f, 0.26f), 0.14f),
                     rampMat = CreateOrUpdateLitMaterial("Mat_WoodRamp", new Color(0.62f, 0.39f, 0.19f), 0.22f),
                     propAccentMat = CreateOrUpdateLitMaterial("Mat_PineFoliage", new Color(0.11f, 0.30f, 0.18f), 0.15f),
                     propTrunkMat = CreateOrUpdateLitMaterial("Mat_TreeTrunk", new Color(0.29f, 0.20f, 0.13f), 0.10f),
-                    skyColor = new Color(0.42f, 0.68f, 0.56f, 1f),
-                    fogColor = new Color(0.60f, 0.76f, 0.68f, 1f),
-                    sunColor = new Color(0.98f, 0.95f, 0.78f, 1f),
+                    skyboxMat = skyAssets.pineSkybox,
+                    sunEulerAngles = pineSkyPreset.sunEulerAngles,
+                    skyColor = pineSkyPreset.horizonColor,
+                    fogColor = pineSkyPreset.fogColor,
+                    fogDensity = pineSkyPreset.fogDensity,
+                    sunColor = pineSkyPreset.sunColor,
+                    sunIntensity = pineSkyPreset.sunIntensity,
                     ambientColor = new Color(0.46f, 0.58f, 0.50f, 1f),
                     pitchBase = 24f,
                     slopeWidth = 46f
                 }
             };
 
+            // Re-apply albedo-alpha PBR smoothness + Sobel normal maps to newly touched URP/Lit materials
+            pbrAssets = ProceduralPBRTextureGenerator.GenerateAll();
+
+            // Configure mobile VFX, Post-Processing, and URP SSAO Renderer Features
             VisualJuiceSetup.VfxAssets vfxAssets = VisualJuiceSetup.EnsureAllAssets();
+            vfxAssets.contactShadowMat = pbrAssets.contactShadowMat;
 
-            // Apply procedural normal maps & specular sheen to biome surfaces
-            VisualJuiceSetup.ApplyNormalAndSheen(biomes[0].slopeMat, vfxAssets.snowNormal, 0.45f, 0.56f, 0.04f);
-            VisualJuiceSetup.ApplyNormalAndSheen(biomes[0].cliffMat, vfxAssets.rockNormal, 0.85f, 0.24f, 0.06f);
-            VisualJuiceSetup.ApplyNormalAndSheen(biomes[0].bermMat, vfxAssets.snowNormal, 0.40f, 0.50f, 0.02f);
-            VisualJuiceSetup.ApplyNormalAndSheen(biomes[0].propAccentMat, vfxAssets.snowNormal, 0.25f, 0.88f, 0.12f);
-
-            VisualJuiceSetup.ApplyNormalAndSheen(biomes[1].slopeMat, vfxAssets.rockNormal, 0.55f, 0.26f, 0.02f);
-            VisualJuiceSetup.ApplyNormalAndSheen(biomes[1].cliffMat, vfxAssets.rockNormal, 0.95f, 0.18f, 0.04f);
-            VisualJuiceSetup.ApplyNormalAndSheen(biomes[1].bermMat, vfxAssets.rockNormal, 0.65f, 0.22f, 0.02f);
-
-            VisualJuiceSetup.ApplyNormalAndSheen(biomes[2].slopeMat, vfxAssets.rockNormal, 0.45f, 0.22f, 0.01f);
-            VisualJuiceSetup.ApplyNormalAndSheen(biomes[2].cliffMat, vfxAssets.rockNormal, 0.90f, 0.18f, 0.03f);
+            VisualJuiceSetup.ApplyNormalAndSheen(biomes[0].bermMat, pbrAssets.snow.normalMap, 0.40f, 0.55f, 0.02f);
+            VisualJuiceSetup.ApplyNormalAndSheen(biomes[0].propAccentMat, pbrAssets.iceTrail.normalMap, 0.25f, 0.88f, 0.12f);
+            VisualJuiceSetup.ApplyNormalAndSheen(biomes[1].bermMat, pbrAssets.sandstone.normalMap, 0.65f, 0.20f, 0.02f);
             VisualJuiceSetup.ApplyNormalAndSheen(biomes[2].rampMat, vfxAssets.woodNormal, 0.75f, 0.28f, 0.02f);
 
             List<MapWorldDefinition> mapDefinitions = new List<MapWorldDefinition>();
@@ -164,10 +202,10 @@ namespace RidersMobile.Editor
             }
 
             // Build persistent OpenWorldCore scene
-            BuildOpenWorldCoreScene(mapDefinitions, vfxAssets);
+            BuildOpenWorldCoreScene(mapDefinitions, vfxAssets, skyAssets);
 
-            // Build MainMenu scene with 3D Gear Showcase Camera
-            BuildMainMenuScene(matBikeFrame, matBikeTire, matHoverboard, matRider, matPodium, matPodiumRing, biomes, vfxAssets);
+            // Build MainMenu scene with 3D Gear Showcase Camera + live HDRI Skybox switching
+            BuildMainMenuScene(matBikeFrame, matBikeTire, matHoverboard, matRider, matPodium, matPodiumRing, biomes, vfxAssets, skyAssets);
 
             // Register all 15 scenes in Build Settings (MainMenu at index 0, OpenWorldCore at index 1)
             List<EditorBuildSettingsScene> buildScenes = new List<EditorBuildSettingsScene>
@@ -190,7 +228,7 @@ namespace RidersMobile.Editor
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            Debug.Log($"[OpenWorldSceneBuilder] Built MainMenu, OpenWorldCore, and {chunkScenePaths.Count} additive chunk scenes ({buildScenes.Count} scenes total in Build Settings).");
+            Debug.Log($"[OpenWorldSceneBuilder] Built v0.5.0 MainMenu, OpenWorldCore, and {chunkScenePaths.Count} procedural biome chunk scenes ({buildScenes.Count} scenes total in Build Settings).");
         }
 
         private static MapWorldDefinition BuildBiomeChunks(
@@ -205,139 +243,110 @@ namespace RidersMobile.Editor
                 mapId = biome.mapId,
                 displayName = biome.displayName,
                 skyBackgroundColor = biome.skyColor,
+                skyboxMaterial = biome.skyboxMat,
                 fogColor = biome.fogColor,
                 fogStartDistance = 160f,
                 fogEndDistance = 640f,
+                fogDensity = biome.fogDensity,
+                sunEulerAngles = biome.sunEulerAngles,
                 sunLightColor = biome.sunColor,
-                sunIntensity = 1.45f,
+                sunIntensity = biome.sunIntensity,
                 ambientLightColor = biome.ambientColor,
                 chunks = new List<WorldChunkDescriptor>()
             };
 
-            Vector3 cursor = new Vector3(0f, 180f, -14f);
-            def.peakSpawnPosition = cursor + new Vector3(0f, 2.5f, 5f);
+            ProceduralBiomeTerrain.EvaluatePoint(biome.mapId, 0f, -9f, out Vector3 spawnSurf, out _);
+            def.peakSpawnPosition = spawnSurf + Vector3.up * 2.35f;
             def.peakSpawnEuler = new Vector3(10f, 0f, 0f);
 
-            // --- Chunk 0: Summit + Upper Carving Slope + Gates 0 (Start) & 1 ---
+            // --- Chunk 0: Summit + Upper Carving Corridor + Gates 0 (Start) & 1 ---
             {
                 Scene chunkScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 GameObject root = new GameObject($"{biome.prefix}_Chunk0");
 
-                Vector3 chunkStart = cursor;
-                Vector3 summitEnd = PlaceSlopeSegment("SummitPad", root.transform, chunkStart,
-                    biome.slopeWidth, 26f, 4f, 10f, biome.slopeMat, zeroFriction);
+                ProceduralBiomeTerrain.GetChunkZRange(0, out float zStart, out float zEnd);
+                ProceduralBiomeTerrain.CreateChunkTerrainObject(
+                    root.transform, biome.mapId, biome.prefix, 0, biome.terrainMat, zeroFriction);
 
-                CreateCheckpointGate("Checkpoint_0", root.transform,
-                    chunkStart + (Quaternion.Euler(10f, 0f, 0f) * Vector3.forward) * 18f,
-                    Quaternion.Euler(10f, 0f, 0f), biome.slopeWidth * 0.72f, 0, isStart: true, isFinish: false, matCheckpoint);
+                PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_0", root.transform, 6f, 26f, 0, isStart: true, isFinish: false, matCheckpoint);
+                PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_1", root.transform, 128f, 26f, 1, isStart: false, isFinish: false, matCheckpoint);
 
-                Vector3 upperEnd = PlaceSlopeSegment("UpperSlope", root.transform, summitEnd,
-                    biome.slopeWidth, 165f, 4f, biome.pitchBase, biome.slopeMat, zeroFriction);
-                PlaceSideBerms("UpperBerms", root.transform, summitEnd, biome.slopeWidth, 165f, biome.pitchBase, biome.bermMat, zeroFriction);
-                PlaceBiomeProps("UpperProps", root.transform, summitEnd, biome.slopeWidth, 155f, biome.pitchBase, biome, vfxAssets.palette);
+                PlaceBiomePropsOnTerrain("UpperProps", root.transform, zStart + 18f, zEnd - 12f, 22f, biome, vfxAssets.contactShadowMat, seedOffset: 10);
 
-                Vector3 cp1Pos = summitEnd + (Quaternion.Euler(biome.pitchBase, 0f, 0f) * Vector3.forward) * 135f;
-                CreateCheckpointGate("Checkpoint_1", root.transform, cp1Pos,
-                    Quaternion.Euler(biome.pitchBase, 0f, 0f), biome.slopeWidth * 0.68f, 1, isStart: false, isFinish: false, matCheckpoint);
-
-                Vector3 center = (chunkStart + upperEnd) * 0.5f;
-                SaveChunk(chunkScene, biome.prefix, 0, center, 320f, 430f, def, outChunkPaths);
-                cursor = upperEnd;
+                ProceduralBiomeTerrain.EvaluatePoint(biome.mapId, 0f, (zStart + zEnd) * 0.5f, out Vector3 center, out _);
+                SaveChunk(chunkScene, biome.prefix, 0, center, 340f, 450f, def, outChunkPaths);
             }
 
-            // --- Chunk 1: Cliff Jump Ramp #1 + Dramatic Drop + Mid Landing + Gates 2 & 3 ---
+            // --- Chunk 1: Cliff Kicker #1 + Dramatic Drop + Mid Landing Corridor + Gates 2 & 3 ---
             {
                 Scene chunkScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 GameObject root = new GameObject($"{biome.prefix}_Chunk1");
 
-                Vector3 chunkStart = cursor;
-                Vector3 ramp1Start = chunkStart + new Vector3(0f, -0.15f, -0.5f);
-                Vector3 ramp1Lip = PlaceSlopeSegment("CliffRamp_01", root.transform, ramp1Start,
-                    biome.slopeWidth * 0.56f, 18f, 3.5f, -12f, biome.rampMat, zeroFriction);
+                ProceduralBiomeTerrain.GetChunkZRange(1, out float zStart, out float zEnd);
+                ProceduralBiomeTerrain.CreateChunkTerrainObject(
+                    root.transform, biome.mapId, biome.prefix, 1, biome.terrainMat, zeroFriction);
 
-                CreateBox("CliffFace_01", root.transform,
-                    new Vector3(0f, ramp1Lip.y - 26f, ramp1Lip.z + 1f),
-                    new Vector3(68f, 52f, 14f), Quaternion.identity, biome.cliffMat, zeroFriction);
+                Vector3 lipPos = PlaceTerrainKickerRamp(
+                    "CliffRamp_01", root.transform, biome,
+                    rampStartZ: zStart + 1f, rampEndZ: ProceduralBiomeTerrain.Cliff1LipZ,
+                    width: 22f, lipBoost: 1.55f, zeroFriction, vfxAssets.contactShadowMat);
 
-                Vector3 midStart = new Vector3(0f, ramp1Lip.y - 24f, ramp1Lip.z + 30f);
-                Vector3 midEnd = PlaceSlopeSegment("MidLandingSlope", root.transform, midStart,
-                    biome.slopeWidth + 6f, 165f, 5f, biome.pitchBase + 2f, biome.slopeMat, zeroFriction);
-                PlaceSideBerms("MidBerms", root.transform, midStart, biome.slopeWidth + 6f, 165f, biome.pitchBase + 2f, biome.bermMat, zeroFriction);
-                PlaceBiomeProps("MidProps", root.transform, midStart, biome.slopeWidth + 6f, 155f, biome.pitchBase + 2f, biome, vfxAssets.palette);
+                PlaceBiomePropsOnTerrain("MidProps", root.transform, ProceduralBiomeTerrain.Cliff1LandZ + 12f, zEnd - 14f, 24f, biome, vfxAssets.contactShadowMat, seedOffset: 40);
+
                 VisualJuiceSetup.CreateSunShaftQuad(root.transform,
-                    ramp1Lip + new Vector3(18f, 18f, 22f), Quaternion.Euler(14f, -32f, -24f),
+                    lipPos + new Vector3(18f, 18f, 22f), Quaternion.Euler(14f, -32f, -24f),
                     new Vector3(18f, 62f, 1f), vfxAssets.sunShaftMat);
 
-                Quaternion midRot = Quaternion.Euler(biome.pitchBase + 2f, 0f, 0f);
-                CreateCheckpointGate("Checkpoint_2", root.transform,
-                    midStart + (midRot * Vector3.forward) * 42f, midRot, biome.slopeWidth * 0.72f, 2, false, false, matCheckpoint);
-                CreateCheckpointGate("Checkpoint_3", root.transform,
-                    midStart + (midRot * Vector3.forward) * 140f, midRot, biome.slopeWidth * 0.72f, 3, false, false, matCheckpoint);
+                PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_2", root.transform, 250f, 28f, 2, false, false, matCheckpoint);
+                PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_3", root.transform, 338f, 28f, 3, false, false, matCheckpoint);
 
-                Vector3 center = (chunkStart + midEnd) * 0.5f;
-                SaveChunk(chunkScene, biome.prefix, 1, center, 320f, 430f, def, outChunkPaths);
-                cursor = midEnd;
+                ProceduralBiomeTerrain.EvaluatePoint(biome.mapId, 0f, (zStart + zEnd) * 0.5f, out Vector3 center, out _);
+                SaveChunk(chunkScene, biome.prefix, 1, center, 340f, 450f, def, outChunkPaths);
             }
 
-            // --- Chunk 2: High-Speed Flow Run + Canyon Mega Kicker #2 + Gates 4 & 5 ---
+            // --- Chunk 2: Mega Kicker #2 + Landmark Arch + High-Speed Flow Corridor + Gates 4 & 5 ---
             {
                 Scene chunkScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 GameObject root = new GameObject($"{biome.prefix}_Chunk2");
 
-                Vector3 chunkStart = cursor;
-                Vector3 ramp2Start = chunkStart + new Vector3(0f, -0.15f, -0.5f);
-                Vector3 ramp2Lip = PlaceSlopeSegment("MegaKicker_02", root.transform, ramp2Start,
-                    biome.slopeWidth * 0.62f, 20f, 4f, -14f, biome.rampMat, zeroFriction);
+                ProceduralBiomeTerrain.GetChunkZRange(2, out float zStart, out float zEnd);
+                ProceduralBiomeTerrain.CreateChunkTerrainObject(
+                    root.transform, biome.mapId, biome.prefix, 2, biome.terrainMat, zeroFriction);
 
-                CreateBox("CliffFace_02", root.transform,
-                    new Vector3(0f, ramp2Lip.y - 30f, ramp2Lip.z + 1f),
-                    new Vector3(76f, 60f, 16f), Quaternion.identity, biome.cliffMat, zeroFriction);
+                Vector3 lipPos = PlaceTerrainKickerRamp(
+                    "MegaKicker_02", root.transform, biome,
+                    rampStartZ: zStart + 1f, rampEndZ: ProceduralBiomeTerrain.Cliff2LipZ,
+                    width: 26f, lipBoost: 1.95f, zeroFriction, vfxAssets.contactShadowMat);
 
-                // Dramatic biome landmark arch framing the mega jump
-                CreateBiomeLandmarkArch(root.transform, new Vector3(0f, ramp2Lip.y - 4f, ramp2Lip.z + 18f), biome);
+                CreateBiomeLandmarkArch(root.transform, lipPos + new Vector3(0f, -6f, 20f), biome);
+                PlaceBiomePropsOnTerrain("FlowProps", root.transform, ProceduralBiomeTerrain.Cliff2LandZ + 12f, zEnd - 14f, 24f, biome, vfxAssets.contactShadowMat, seedOffset: 70);
 
-                Vector3 lowerStart = new Vector3(0f, ramp2Lip.y - 26f, ramp2Lip.z + 32f);
-                Vector3 lowerEnd = PlaceSlopeSegment("FlowSlope", root.transform, lowerStart,
-                    biome.slopeWidth + 12f, 155f, 5f, biome.pitchBase - 4f, biome.slopeMat, zeroFriction);
-                PlaceSideBerms("FlowBerms", root.transform, lowerStart, biome.slopeWidth + 12f, 155f, biome.pitchBase - 4f, biome.bermMat, zeroFriction);
-                PlaceBiomeProps("FlowProps", root.transform, lowerStart, biome.slopeWidth + 12f, 145f, biome.pitchBase - 4f, biome, vfxAssets.palette);
                 VisualJuiceSetup.CreateSunShaftQuad(root.transform,
-                    ramp2Lip + new Vector3(-20f, 22f, 24f), Quaternion.Euler(12f, 28f, -22f),
+                    lipPos + new Vector3(-20f, 22f, 24f), Quaternion.Euler(12f, 28f, -22f),
                     new Vector3(22f, 68f, 1f), vfxAssets.sunShaftMat);
 
-                Quaternion flowRot = Quaternion.Euler(biome.pitchBase - 4f, 0f, 0f);
-                CreateCheckpointGate("Checkpoint_4", root.transform,
-                    lowerStart + (flowRot * Vector3.forward) * 40f, flowRot, biome.slopeWidth * 0.78f, 4, false, false, matCheckpoint);
-                CreateCheckpointGate("Checkpoint_5", root.transform,
-                    lowerStart + (flowRot * Vector3.forward) * 130f, flowRot, biome.slopeWidth * 0.78f, 5, false, false, matCheckpoint);
+                PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_4", root.transform, 450f, 30f, 4, false, false, matCheckpoint);
+                PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_5", root.transform, 536f, 30f, 5, false, false, matCheckpoint);
 
-                Vector3 center = (chunkStart + lowerEnd) * 0.5f;
-                SaveChunk(chunkScene, biome.prefix, 2, center, 320f, 430f, def, outChunkPaths);
-                cursor = lowerEnd;
+                ProceduralBiomeTerrain.EvaluatePoint(biome.mapId, 0f, (zStart + zEnd) * 0.5f, out Vector3 center, out _);
+                SaveChunk(chunkScene, biome.prefix, 2, center, 340f, 450f, def, outChunkPaths);
             }
 
-            // --- Chunk 3: Sweeping Runout + Valley Finish Bowl + Gates 6 & 7 (Finish) ---
+            // --- Chunk 3: Sweeping Runout + Finish Valley Bowl + Gates 6 & 7 (Finish) ---
             {
                 Scene chunkScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 GameObject root = new GameObject($"{biome.prefix}_Chunk3");
 
-                Vector3 chunkStart = cursor;
-                Vector3 runoutEnd = PlaceSlopeSegment("FinalRunout", root.transform, chunkStart,
-                    biome.slopeWidth + 24f, 115f, 5f, 14f, biome.slopeMat, zeroFriction);
-                PlaceSideBerms("RunoutBerms", root.transform, chunkStart, biome.slopeWidth + 24f, 115f, 14f, biome.bermMat, zeroFriction);
+                ProceduralBiomeTerrain.GetChunkZRange(3, out float zStart, out float zEnd);
+                ProceduralBiomeTerrain.CreateChunkTerrainObject(
+                    root.transform, biome.mapId, biome.prefix, 3, biome.terrainMat, zeroFriction);
 
-                Quaternion runoutRot = Quaternion.Euler(14f, 0f, 0f);
-                CreateCheckpointGate("Checkpoint_6", root.transform,
-                    chunkStart + (runoutRot * Vector3.forward) * 55f, runoutRot, biome.slopeWidth * 0.85f, 6, false, false, matCheckpoint);
+                PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_6", root.transform, 626f, 32f, 6, false, false, matCheckpoint);
+                PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_7_FINISH", root.transform, 706f, 36f, 7, false, true, matCheckpoint);
 
-                Vector3 bowlEnd = PlaceSlopeSegment("FinishValleyBowl", root.transform, runoutEnd,
-                    140f, 130f, 5f, 2f, biome.slopeMat, zeroFriction);
-                PlaceBiomeProps("ValleyProps", root.transform, runoutEnd, 120f, 115f, 2f, biome, vfxAssets.palette);
+                PlaceBiomePropsOnTerrain("ValleyProps", root.transform, zStart + 20f, zEnd - 18f, 28f, biome, vfxAssets.contactShadowMat, seedOffset: 100);
 
-                CreateCheckpointGate("Checkpoint_7_FINISH", root.transform,
-                    runoutEnd + new Vector3(0f, 0f, 30f), Quaternion.Euler(2f, 0f, 0f), 32f, 7, false, true, matCheckpoint);
-
-                // Safety net below the mountain
+                ProceduralBiomeTerrain.EvaluatePoint(biome.mapId, 0f, zEnd, out Vector3 bowlEnd, out _);
                 GameObject oobGo = new GameObject("OutOfBoundsZone");
                 oobGo.transform.SetParent(root.transform);
                 oobGo.transform.position = new Vector3(0f, bowlEnd.y - 80f, 380f);
@@ -346,11 +355,68 @@ namespace RidersMobile.Editor
                 oobCol.size = new Vector3(1400f, 40f, 2200f);
                 oobGo.AddComponent<OutOfBoundsZone>();
 
-                Vector3 center = (chunkStart + bowlEnd) * 0.5f;
-                SaveChunk(chunkScene, biome.prefix, 3, center, 340f, 460f, def, outChunkPaths);
+                ProceduralBiomeTerrain.EvaluatePoint(biome.mapId, 0f, (zStart + zEnd) * 0.5f, out Vector3 center, out _);
+                SaveChunk(chunkScene, biome.prefix, 3, center, 360f, 480f, def, outChunkPaths);
             }
 
             return def;
+        }
+
+        private static void PlaceCheckpointOnTerrain(
+            MapId biome,
+            string name,
+            Transform parent,
+            float worldZ,
+            float width,
+            int index,
+            bool isStart,
+            bool isFinish,
+            Material accentMat)
+        {
+            float cx = ProceduralBiomeTerrain.EvaluateCorridorCenterX(biome, worldZ);
+            ProceduralBiomeTerrain.EvaluatePoint(biome, cx, worldZ, out Vector3 pos, out _);
+            ProceduralBiomeTerrain.EvaluatePoint(biome, cx, worldZ + 3f, out Vector3 fwdPos, out _);
+            Vector3 slopeFwd = (fwdPos - pos);
+            slopeFwd.x = 0f;
+            if (slopeFwd.sqrMagnitude < 0.001f) slopeFwd = Vector3.forward;
+            Quaternion rot = Quaternion.LookRotation(slopeFwd.normalized, Vector3.up);
+            CreateCheckpointGate(name, parent, pos, rot, width, index, isStart, isFinish, accentMat);
+        }
+
+        private static Vector3 PlaceTerrainKickerRamp(
+            string name,
+            Transform parent,
+            BiomePalette biome,
+            float rampStartZ,
+            float rampEndZ,
+            float width,
+            float lipBoost,
+            PhysicsMaterial zeroFriction,
+            Material contactShadowMat)
+        {
+            ProceduralBiomeTerrain.EvaluatePoint(biome.mapId, 0f, rampStartZ, out Vector3 startPos, out Vector3 startNormal);
+            ProceduralBiomeTerrain.EvaluatePoint(biome.mapId, 0f, rampEndZ, out Vector3 endPos, out _);
+            Vector3 lipPos = endPos + new Vector3(0f, lipBoost, 0f);
+            Vector3 rampVec = lipPos - startPos;
+            float rampLen = rampVec.magnitude;
+            Quaternion rampRot = Quaternion.LookRotation(rampVec.normalized, Vector3.up);
+            const float thickness = 3.2f;
+            Vector3 boxCenter = (startPos + lipPos) * 0.5f - (rampRot * Vector3.up) * (thickness * 0.5f);
+
+            CreateBox(name, parent, boxCenter, new Vector3(width, thickness, rampLen), rampRot, biome.rampMat, zeroFriction, withCollider: true);
+
+            if (biome.mapId == MapId.PineValley)
+            {
+                PlaceWoodRampDecor($"{name}_GLB", parent, startPos, width, rampLen, rampRot);
+            }
+
+            // Grounded contact shadow decal directly beneath ramp base
+            if (contactShadowMat != null)
+            {
+                PlaceContactShadowQuad(parent, (startPos + endPos) * 0.5f, startNormal, new Vector2(width * 1.15f, rampLen * 1.15f), contactShadowMat);
+            }
+
+            return lipPos;
         }
 
         private static void SaveChunk(
@@ -379,24 +445,41 @@ namespace RidersMobile.Editor
             });
         }
 
-        private static void BuildOpenWorldCoreScene(List<MapWorldDefinition> mapDefinitions, VisualJuiceSetup.VfxAssets vfxAssets)
+        private static void BuildOpenWorldCoreScene(
+            List<MapWorldDefinition> mapDefinitions,
+            VisualJuiceSetup.VfxAssets vfxAssets,
+            ProceduralHDRISkyGenerator.GeneratedSkyAssets skyAssets)
         {
             Scene coreScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            ProceduralHDRISkyGenerator.BiomeSkyPreset initialPreset = ProceduralHDRISkyGenerator.GetPreset(MapId.AlpinePeaks);
+            if (skyAssets.alpineSkybox != null)
+            {
+                RenderSettings.skybox = skyAssets.alpineSkybox;
+            }
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
+            RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Skybox;
+            RenderSettings.defaultReflectionResolution = 128;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = initialPreset.fogColor;
+            RenderSettings.fogDensity = initialPreset.fogDensity;
 
             // Directional Sun Light
             GameObject sunGo = new GameObject("Directional Light");
             Light sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional;
-            sun.color = new Color(1.0f, 0.96f, 0.90f);
-            sun.intensity = 1.45f;
+            sun.color = initialPreset.sunColor;
+            sun.intensity = initialPreset.sunIntensity;
             sun.shadows = LightShadows.Soft;
-            sunGo.transform.rotation = Quaternion.Euler(42f, -32f, 0f);
+            sunGo.transform.rotation = Quaternion.Euler(initialPreset.sunEulerAngles);
             RenderSettings.sun = sun;
 
             // PlayerRig Prefab Instance
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
             GameObject playerRig = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-            playerRig.transform.SetPositionAndRotation(new Vector3(0f, 182.5f, -9f), Quaternion.Euler(10f, 0f, 0f));
+            ProceduralBiomeTerrain.EvaluatePoint(MapId.AlpinePeaks, 0f, -9f, out Vector3 coreSpawnSurf, out _);
+            playerRig.transform.SetPositionAndRotation(coreSpawnSurf + Vector3.up * 2.35f, Quaternion.Euler(10f, 0f, 0f));
 
             Rigidbody playerRb = playerRig.GetComponent<Rigidbody>();
             GearSwitcher gearSwitcher = playerRig.GetComponent<GearSwitcher>();
@@ -407,8 +490,8 @@ namespace RidersMobile.Editor
             camGo.tag = "MainCamera";
             camGo.transform.position = playerRig.transform.position + new Vector3(0f, 3.5f, -8f);
             Camera cam = camGo.AddComponent<Camera>();
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.50f, 0.72f, 0.94f, 1f);
+            cam.clearFlags = skyAssets.alpineSkybox != null ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
+            cam.backgroundColor = initialPreset.horizonColor;
             cam.nearClipPlane = 0.3f;
             cam.farClipPlane = 1200f;
             cam.fieldOfView = 62f;
@@ -439,10 +522,10 @@ namespace RidersMobile.Editor
             esGo.AddComponent<EventSystem>();
             esGo.AddComponent<InputSystemUIInputModule>();
 
-            // Visual Juice: Global Post-Processing, Player VFX, Asset Swapper, Procedural Audio & Android Haptics
+            // Visual Juice: Global Post-Processing, Player VFX, Asset Swapper, Procedural Audio, Haptics & Graphics Quality
             VisualJuiceSetup.SetupGlobalPostProcessing(cam, vfxAssets.volumeProfile);
             VisualJuiceSetup.SetupPlayerVfxAndAssetSwapper(playerRig, playerRb, gearSwitcher, trickSystem, actionCam, streamer, vfxAssets);
-            VisualJuiceSetup.AttachAudioAndHaptics(systemsGo, playerRb, gearSwitcher, trickSystem, checkpoints);
+            VisualJuiceSetup.AttachAudioAndHaptics(systemsGo, playerRb, gearSwitcher, trickSystem, checkpoints, vfxAssets.ssaoFeatures);
 
             // Mobile HUD Canvas (Controls + Speed + TrickScoreHUD + Teleport to Peak + Main Menu + Settings)
             BuildOpenWorldHud(playerRb, gearSwitcher, trickSystem, checkpoints, streamer);
@@ -579,24 +662,32 @@ namespace RidersMobile.Editor
             Material matPodium,
             Material matPodiumRing,
             BiomePalette[] biomes,
-            VisualJuiceSetup.VfxAssets vfxAssets)
+            VisualJuiceSetup.VfxAssets vfxAssets,
+            ProceduralHDRISkyGenerator.GeneratedSkyAssets skyAssets)
         {
             Scene menuScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
+            ProceduralHDRISkyGenerator.BiomeSkyPreset alpinePreset = ProceduralHDRISkyGenerator.GetPreset(MapId.AlpinePeaks);
+            if (skyAssets.alpineSkybox != null)
+            {
+                RenderSettings.skybox = skyAssets.alpineSkybox;
+            }
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
+            RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Skybox;
+            RenderSettings.defaultReflectionResolution = 128;
+
             // Lighting & Fog
             RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.50f, 0.72f, 0.94f, 1f);
-            RenderSettings.fogStartDistance = 24f;
-            RenderSettings.fogEndDistance = 95f;
-            RenderSettings.ambientLight = new Color(0.55f, 0.62f, 0.75f, 1f);
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = alpinePreset.fogColor;
+            RenderSettings.fogDensity = 0.0085f;
 
             GameObject sunGo = new GameObject("ShowcaseKeyLight");
             Light keyLight = sunGo.AddComponent<Light>();
             keyLight.type = LightType.Directional;
-            keyLight.intensity = 1.5f;
-            keyLight.color = new Color(1.00f, 0.97f, 0.92f, 1f);
-            sunGo.transform.rotation = Quaternion.Euler(36f, -40f, 0f);
+            keyLight.intensity = alpinePreset.sunIntensity;
+            keyLight.color = alpinePreset.sunColor;
+            sunGo.transform.rotation = Quaternion.Euler(alpinePreset.sunEulerAngles);
             RenderSettings.sun = keyLight;
 
             GameObject rimGo = new GameObject("RimLight");
@@ -656,6 +747,22 @@ namespace RidersMobile.Editor
             bikeFocus.transform.SetParent(bikeShowcase.transform, false);
             bikeFocus.transform.localPosition = new Vector3(0f, 0.72f, 0f);
 
+            // Showcase GLB rider character standing cleanly on the turntable between bike & hoverboard
+            if (vfxAssets.palette != null && vfxAssets.palette.CustomRiderPrefab != null)
+            {
+                GameObject riderShowcase = (GameObject)PrefabUtility.InstantiatePrefab(vfxAssets.palette.CustomRiderPrefab, turntable.transform);
+                riderShowcase.name = "RiderShowcase";
+                riderShowcase.transform.localPosition = new Vector3(0.05f, 0.04f, -0.55f);
+                riderShowcase.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                Animator rAnim = riderShowcase.GetComponentInChildren<Animator>(true);
+                RuntimeAnimatorController rCtrl = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/_Game/Models/GLB/RiderAnimator.controller");
+                if (rAnim != null && rCtrl != null)
+                {
+                    rAnim.runtimeAnimatorController = rCtrl;
+                    rAnim.applyRootMotion = false;
+                }
+            }
+
             // Hoverboard showcase rig (offset slightly right on turntable)
             GameObject hoverShowcase = new GameObject("HoverShowcase");
             hoverShowcase.transform.SetParent(turntable.transform, false);
@@ -701,7 +808,7 @@ namespace RidersMobile.Editor
             GameObject camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             Camera cam = camGo.AddComponent<Camera>();
-            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.clearFlags = skyAssets.alpineSkybox != null ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.50f, 0.72f, 0.94f, 1f);
             cam.fieldOfView = 46f;
             camGo.transform.position = new Vector3(1.8f, 2.5f, -4.4f);
@@ -710,17 +817,19 @@ namespace RidersMobile.Editor
             camGo.AddComponent<UniversalAdditionalCameraData>();
 
             GearShowcaseCamera showcaseCam = camGo.AddComponent<GearShowcaseCamera>();
-            showcaseCam.Configure(cam, turntable.transform, bikeFocus.transform, hoverFocus.transform, keyLight, ring.GetComponent<Renderer>());
+            showcaseCam.Configure(
+                cam, turntable.transform, bikeFocus.transform, hoverFocus.transform, keyLight, ring.GetComponent<Renderer>(),
+                skyAssets.alpineSkybox, skyAssets.canyonSkybox, skyAssets.pineSkybox);
 
             // EventSystem (New Input System)
             GameObject esGo = new GameObject("EventSystem");
             esGo.AddComponent<EventSystem>();
             esGo.AddComponent<InputSystemUIInputModule>();
 
-            // Post-Processing, Ambient Procedural Audio & Haptics Manager in Main Menu
+            // Post-Processing, Ambient Procedural Audio, Haptics & Graphics Quality Manager in Main Menu
             VisualJuiceSetup.SetupGlobalPostProcessing(cam, vfxAssets.volumeProfile);
             GameObject menuServices = new GameObject("MenuServices");
-            VisualJuiceSetup.AttachAudioAndHaptics(menuServices, null, null, null, null);
+            VisualJuiceSetup.AttachAudioAndHaptics(menuServices, null, null, null, null, vfxAssets.ssaoFeatures);
 
             // Main Menu UI Canvas
             Font uiFont = LoadSafeUiFont();
@@ -840,81 +949,169 @@ namespace RidersMobile.Editor
             EditorSceneManager.SaveScene(menuScene, MainMenuScenePath);
         }
 
-        private static void PlaceBiomeProps(
+        private static void PlaceBiomePropsOnTerrain(
             string groupName,
             Transform parent,
-            Vector3 startTopCenter,
-            float width,
-            float usableLength,
-            float pitchDeg,
+            float zStart,
+            float zEnd,
+            float stepZ,
             BiomePalette biome,
-            AssetSwapPalette palette)
+            Material contactShadowMat,
+            int seedOffset)
         {
             GameObject group = new GameObject(groupName);
             group.transform.SetParent(parent);
-            Quaternion slopeRot = Quaternion.Euler(pitchDeg, 0f, 0f);
-            Vector3 fwd = slopeRot * Vector3.forward;
-            float edgeX = width * 0.56f;
-            int seed = 0;
+            int seed = seedOffset;
 
-            for (float dist = 22f; dist < usableLength; dist += 26f)
+            for (float z = zStart; z < zEnd; z += stepZ)
             {
-                Vector3 basePos = startTopCenter + fwd * dist;
-                PlaceSingleBiomeProp(group.transform, basePos + new Vector3(-edgeX, 0f, 0f), biome, palette, seed++);
-                PlaceSingleBiomeProp(group.transform, basePos + new Vector3(edgeX, 0f, 0f), biome, palette, seed++);
+                float cx = ProceduralBiomeTerrain.EvaluateCorridorCenterX(biome.mapId, z);
+                // Inner and outer flank rows framing the carved downhill corridor
+                for (int row = 0; row < 2; row++)
+                {
+                    float offset = (row == 0 ? 19f : 31f) + ((seed * 13) % 7);
+                    float leftX = Mathf.Clamp(cx - offset, -ProceduralBiomeTerrain.HalfWidth + 6f, ProceduralBiomeTerrain.HalfWidth - 6f);
+                    float rightX = Mathf.Clamp(cx + offset, -ProceduralBiomeTerrain.HalfWidth + 6f, ProceduralBiomeTerrain.HalfWidth - 6f);
+
+                    ProceduralBiomeTerrain.EvaluatePoint(biome.mapId, leftX, z + (row * 7f), out Vector3 lp, out Vector3 ln);
+                    PlaceSingleBiomeProp(group.transform, lp, ln, biome, contactShadowMat, seed++);
+
+                    ProceduralBiomeTerrain.EvaluatePoint(biome.mapId, rightX, z + (row * 5f), out Vector3 rp, out Vector3 rn);
+                    PlaceSingleBiomeProp(group.transform, rp, rn, biome, contactShadowMat, seed++);
+                }
             }
         }
 
-        private static void PlaceSingleBiomeProp(Transform parent, Vector3 pos, BiomePalette biome, AssetSwapPalette palette, int seed)
+        private static void PlaceWoodRampDecor(string name, Transform parent, Vector3 startTop, float width, float length, Quaternion rot)
         {
+            GameObject rampPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/Prefabs/jump_ramp_wood.prefab");
+            if (rampPrefab == null) return;
+            Vector3 fwd = rot * Vector3.forward;
+            GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(rampPrefab, parent);
+            inst.name = name;
+            inst.transform.SetPositionAndRotation(startTop + fwd * (length * 0.45f), rot);
+            if (TryComputePropBounds(inst, out Bounds b) && b.size.z > 0.05f && b.size.x > 0.05f)
+            {
+                inst.transform.localScale = new Vector3(width / b.size.x * 0.9f, 1.0f, length / b.size.z * 0.9f);
+            }
+        }
+
+        private static bool TryComputePropBounds(GameObject root, out Bounds result)
+        {
+            Renderer[] rends = root.GetComponentsInChildren<Renderer>(true);
+            if (rends == null || rends.Length == 0)
+            {
+                result = new Bounds(Vector3.zero, Vector3.one);
+                return false;
+            }
+            result = rends[0].bounds;
+            for (int i = 1; i < rends.Length; i++) result.Encapsulate(rends[i].bounds);
+            return true;
+        }
+
+        private static void PlaceContactShadowQuad(Transform parent, Vector3 groundPos, Vector3 groundNormal, Vector2 size, Material contactShadowMat)
+        {
+            if (contactShadowMat == null) return;
+            GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "ContactShadow_AO";
+            quad.transform.SetParent(parent);
+            quad.transform.position = groundPos + groundNormal * 0.06f;
+            Vector3 upHint = Mathf.Abs(Vector3.Dot(groundNormal, Vector3.forward)) > 0.9f ? Vector3.right : Vector3.forward;
+            quad.transform.rotation = Quaternion.LookRotation(-groundNormal, upHint);
+            quad.transform.localScale = new Vector3(size.x, size.y, 1f);
+
+            Collider col = quad.GetComponent<Collider>();
+            if (col != null) Object.DestroyImmediate(col);
+
+            Renderer rend = quad.GetComponent<Renderer>();
+            if (rend != null)
+            {
+                rend.sharedMaterial = contactShadowMat;
+                rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                rend.receiveShadows = false;
+            }
+        }
+
+        private static void PlaceSingleBiomeProp(Transform parent, Vector3 pos, Vector3 normal, BiomePalette biome, Material contactShadowMat, int seed)
+        {
+            string glbPrefabs = "Assets/_Game/Models/GLB/Prefabs";
+            float scaleVar = 0.85f + ((seed * 37) % 41) / 100f; // 0.85 .. 1.25
+            Quaternion randYaw = Quaternion.Euler(0f, (seed * 53) % 360, 0f);
+            Vector3 embedPos = pos + new Vector3(0f, -0.18f, 0f);
+
             if (biome.mapId == MapId.PineValley)
             {
-                if (palette != null && palette.HasPineTreePrefabs)
+                GameObject greenTree = AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/pine_tree_green.prefab");
+                GameObject alpineRock = AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/rock_alpine.prefab");
+                GameObject chosen = (seed % 4 == 0 && alpineRock != null) ? alpineRock : greenTree;
+                if (chosen != null)
                 {
-                    GameObject treePrefab = palette.GetPineTreePrefab(seed);
-                    if (treePrefab != null)
-                    {
-                        GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(treePrefab, parent);
-                        inst.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, (seed * 53) % 360, 0f));
-                        return;
-                    }
+                    float targetSize = chosen == alpineRock ? 5.5f * scaleVar : 10.5f * scaleVar;
+                    InstantiateScaledProp(chosen, parent, embedPos, randYaw, targetSize, isHeightBased: chosen != alpineRock);
+                    float shadowSize = chosen == alpineRock ? 5.8f * scaleVar : 6.4f * scaleVar;
+                    PlaceContactShadowQuad(parent, pos, normal, new Vector2(shadowSize, shadowSize), contactShadowMat);
+                    return;
                 }
                 CreateBox("Trunk", parent, pos + new Vector3(0f, 3.2f, 0f), new Vector3(0.95f, 6.4f, 0.95f), Quaternion.identity, biome.propTrunkMat, null, false);
                 CreateBox("FoliageBase", parent, pos + new Vector3(0f, 5.8f, 0f), new Vector3(5.6f, 3.6f, 5.6f), Quaternion.Euler(0f, 45f, 0f), biome.propAccentMat, null, false);
                 CreateBox("FoliageMid", parent, pos + new Vector3(0f, 8.6f, 0f), new Vector3(4.1f, 3.4f, 4.1f), Quaternion.Euler(0f, 22f, 0f), biome.propAccentMat, null, false);
                 CreateBox("FoliageTop", parent, pos + new Vector3(0f, 11.2f, 0f), new Vector3(2.4f, 3.0f, 2.4f), Quaternion.Euler(0f, 60f, 0f), biome.propAccentMat, null, false);
+                PlaceContactShadowQuad(parent, pos, normal, new Vector2(6.5f, 6.5f), contactShadowMat);
             }
             else if (biome.mapId == MapId.RedCanyon)
             {
-                if (palette != null && palette.HasRockPrefabs)
+                GameObject canyonRock = AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/rock_canyon.prefab");
+                if (canyonRock != null)
                 {
-                    GameObject rockPrefab = palette.GetRockPrefab(seed);
-                    if (rockPrefab != null)
-                    {
-                        GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(rockPrefab, parent);
-                        inst.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, (seed * 41) % 360, 0f));
-                        return;
-                    }
+                    float targetSize = (seed % 2 == 0 ? 8.5f : 5.8f) * scaleVar;
+                    InstantiateScaledProp(canyonRock, parent, embedPos, randYaw, targetSize, isHeightBased: false);
+                    float shadowSize = targetSize * 1.1f;
+                    PlaceContactShadowQuad(parent, pos, normal, new Vector2(shadowSize, shadowSize), contactShadowMat);
+                    return;
                 }
                 CreateBox("MesaBase", parent, pos + new Vector3(0f, 4.0f, 0f), new Vector3(6.2f, 8.0f, 5.8f), Quaternion.Euler(0f, 15f, 4f), biome.cliffMat, null, false);
                 CreateBox("MesaSpire", parent, pos + new Vector3(0f, 9.5f, 0f), new Vector3(4.0f, 11.0f, 4.0f), Quaternion.Euler(0f, 32f, -5f), biome.propAccentMat, null, false);
                 CreateBox("CanyonFlag", parent, pos + new Vector3(0f, 15.8f, 0f), new Vector3(0.6f, 3.5f, 2.2f), Quaternion.identity, biome.propTrunkMat, null, false);
+                PlaceContactShadowQuad(parent, pos, normal, new Vector2(7.5f, 7.5f), contactShadowMat);
             }
             else
             {
-                if (palette != null && palette.HasRockPrefabs)
+                GameObject snowyTree = AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/pine_tree_snowy.prefab");
+                GameObject alpineRock = AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/rock_alpine.prefab");
+                GameObject chosen = (seed % 3 == 0 && alpineRock != null) ? alpineRock : snowyTree;
+                if (chosen != null)
                 {
-                    GameObject rockPrefab = palette.GetRockPrefab(seed);
-                    if (rockPrefab != null)
-                    {
-                        GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(rockPrefab, parent);
-                        inst.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, (seed * 37) % 360, 0f));
-                        return;
-                    }
+                    float targetSize = chosen == alpineRock ? 6.2f * scaleVar : 10.0f * scaleVar;
+                    InstantiateScaledProp(chosen, parent, embedPos, randYaw, targetSize, isHeightBased: chosen != alpineRock);
+                    float shadowSize = chosen == alpineRock ? 6.4f * scaleVar : 6.0f * scaleVar;
+                    PlaceContactShadowQuad(parent, pos, normal, new Vector2(shadowSize, shadowSize), contactShadowMat);
+                    return;
                 }
                 CreateBox("IceBase", parent, pos + new Vector3(0f, 2.8f, 0f), new Vector3(4.4f, 5.6f, 4.0f), Quaternion.Euler(4f, 18f, 6f), biome.cliffMat, null, false);
                 CreateBox("IceSpire", parent, pos + new Vector3(0f, 5.6f, 0f), new Vector3(2.4f, 9.8f, 2.4f), Quaternion.Euler(8f, 32f, -6f), biome.propAccentMat, null, false);
                 CreateBox("GatePost", parent, pos + new Vector3(0f, 2.4f, 0f), new Vector3(0.6f, 4.8f, 0.6f), Quaternion.identity, biome.propTrunkMat, null, false);
+                PlaceContactShadowQuad(parent, pos, normal, new Vector2(5.8f, 5.8f), contactShadowMat);
+            }
+        }
+
+        private static void InstantiateScaledProp(GameObject prefab, Transform parent, Vector3 pos, Quaternion rot, float targetSize, bool isHeightBased)
+        {
+            GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+            inst.transform.SetPositionAndRotation(pos, rot);
+            if (TryComputePropBounds(inst, out Bounds b))
+            {
+                float currentDim = isHeightBased
+                    ? b.size.y
+                    : Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
+                if (currentDim > 0.01f)
+                {
+                    float s = targetSize / currentDim;
+                    inst.transform.localScale *= s;
+                }
+                if (TryComputePropBounds(inst, out Bounds scaledB))
+                {
+                    inst.transform.position += new Vector3(0f, pos.y - scaledB.min.y, 0f);
+                }
             }
         }
 

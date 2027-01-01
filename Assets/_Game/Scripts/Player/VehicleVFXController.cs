@@ -25,6 +25,11 @@ namespace RidersMobile.Player
         [SerializeField] private TrailRenderer rightThrusterTrail;
         [SerializeField] private TrailRenderer bikeTireTrail;
 
+        [Header("Grounded Contact AO Shadow")]
+        [SerializeField] private Transform vehicleContactShadow;
+        [SerializeField] private Renderer vehicleContactShadowRenderer;
+        [SerializeField] private float contactShadowMaxHeight = 4.2f;
+
         [Header("Biome Spray Colors")]
         [SerializeField] private Color alpineSprayColor = new Color(0.92f, 0.96f, 1.00f, 0.85f);
         [SerializeField] private Color canyonSprayColor = new Color(0.89f, 0.47f, 0.27f, 0.85f);
@@ -33,6 +38,9 @@ namespace RidersMobile.Player
         private bool eventsSubscribed;
         private bool wasBoostHeld;
         private float startRealtime;
+        private readonly RaycastHit[] shadowHits = new RaycastHit[6];
+        private MaterialPropertyBlock shadowBlock;
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         public void Configure(
             Rigidbody rb,
@@ -46,7 +54,9 @@ namespace RidersMobile.Player
             Light underglow,
             TrailRenderer leftTrail,
             TrailRenderer rightTrail,
-            TrailRenderer bikeTrail)
+            TrailRenderer bikeTrail,
+            Transform contactShadow = null,
+            Renderer contactShadowRend = null)
         {
             UnsubscribeEvents();
             playerRb = rb;
@@ -61,6 +71,8 @@ namespace RidersMobile.Player
             leftThrusterTrail = leftTrail;
             rightThrusterTrail = rightTrail;
             bikeTireTrail = bikeTrail;
+            vehicleContactShadow = contactShadow;
+            vehicleContactShadowRenderer = contactShadowRend;
             SubscribeEvents();
         }
 
@@ -231,6 +243,70 @@ namespace RidersMobile.Player
             {
                 bikeTireTrail.emitting = !isHover && isGrounded && speed > 8f;
             }
+        }
+
+        private void LateUpdate()
+        {
+            UpdateVehicleContactShadow();
+        }
+
+        private void UpdateVehicleContactShadow()
+        {
+            if (vehicleContactShadow == null || vehicleContactShadowRenderer == null)
+            {
+                return;
+            }
+
+            Vector3 origin = transform.position + Vector3.up * 0.55f;
+            int count = Physics.RaycastNonAlloc(origin, Vector3.down, shadowHits, contactShadowMaxHeight + 0.55f, ~0, QueryTriggerInteraction.Ignore);
+
+            bool found = false;
+            float bestDist = float.MaxValue;
+            RaycastHit bestHit = default;
+
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit h = shadowHits[i];
+                if (h.collider == null || h.collider.transform.IsChildOf(transform.root))
+                {
+                    continue;
+                }
+                if (h.distance < bestDist)
+                {
+                    bestDist = h.distance;
+                    bestHit = h;
+                    found = true;
+                }
+            }
+
+            if (!found)
+            {
+                vehicleContactShadowRenderer.enabled = false;
+                return;
+            }
+
+            float heightAboveGround = Mathf.Max(0f, bestDist - 0.55f);
+            float t = Mathf.Clamp01(heightAboveGround / contactShadowMaxHeight);
+            float alpha = Mathf.Lerp(0.78f, 0f, t);
+
+            vehicleContactShadowRenderer.enabled = alpha > 0.02f;
+            if (!vehicleContactShadowRenderer.enabled)
+            {
+                return;
+            }
+
+            vehicleContactShadow.position = bestHit.point + bestHit.normal * 0.06f;
+            Vector3 flatFwd = Vector3.ProjectOnPlane(transform.forward, bestHit.normal);
+            if (flatFwd.sqrMagnitude < 0.001f) flatFwd = Vector3.forward;
+            vehicleContactShadow.rotation = Quaternion.LookRotation(-bestHit.normal, flatFwd.normalized);
+
+            float scaleLerp = Mathf.Lerp(1.0f, 0.62f, t);
+            vehicleContactShadow.localScale = new Vector3(1.85f * scaleLerp, 2.75f * scaleLerp, 1f);
+
+            if (shadowBlock == null) shadowBlock = new MaterialPropertyBlock();
+            vehicleContactShadowRenderer.GetPropertyBlock(shadowBlock);
+            shadowBlock.SetColor(BaseColorId, new Color(1f, 1f, 1f, alpha));
+            vehicleContactShadowRenderer.SetPropertyBlock(shadowBlock);
         }
 
         private void HandleMapInitialized(MapId mapId)
