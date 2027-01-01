@@ -25,16 +25,17 @@ namespace RidersMobile.Player
         [SerializeField] private float flipDegreesThreshold = 290f;
         [SerializeField] private float spinDegreesThreshold = 160f;
 
-        [Header("Landing & Wipeout")]
-        [SerializeField] private float maxCleanTiltAngle = 44f;
-        [SerializeField] private float crashImpactAngle = 52f;
-        [SerializeField] private float minAirTimeForLandingBonus = 0.45f;
-        [SerializeField] private float baseLandingBoost = 8f;
-        [SerializeField] private float bonusPerTrick = 4f;
-        [SerializeField] private float maxLandingBoost = 20f;
+        [Header("Landing & Forgiving Wipeout")]
+        [SerializeField] private float minLethalFallHeight = 13.5f;
+        [SerializeField] private float minLethalBodyTiltDeg = 82f;
+        [SerializeField] private float minLethalImpactSpeed = 14.5f;
+        [SerializeField] private float minAirTimeForLandingBonus = 0.48f;
+        [SerializeField] private float baseLandingBoost = 3.2f;
+        [SerializeField] private float bonusPerTrick = 1.8f;
+        [SerializeField] private float maxLandingBoost = 7.5f;
         [SerializeField] private float safeCheckpointInterval = 0.40f;
-        [SerializeField] private float respawnRollSpeed = 5f;
-        [SerializeField] private float respawnCooldown = 0.25f;
+        [SerializeField] private float respawnRollSpeed = 3.5f;
+        [SerializeField] private float respawnCooldown = 0.35f;
 
         public bool IsAirborne { get; private set; }
         public float AirTime { get; private set; }
@@ -55,6 +56,8 @@ namespace RidersMobile.Player
         private float notGroundedTimer;
         private float accumulatedPitchDeg;
         private float accumulatedYawDeg;
+        private float peakAirY;
+        private float peakDownwardVel;
         private Quaternion previousRotation;
         private bool inputSubscribed;
 
@@ -162,12 +165,16 @@ namespace RidersMobile.Player
                     CompletedSpins = 0;
                     accumulatedPitchDeg = 0f;
                     accumulatedYawDeg = 0f;
+                    peakAirY = transform.position.y;
+                    peakDownwardVel = 0f;
                     previousRotation = transform.rotation;
                 }
 
                 if (IsAirborne)
                 {
                     AirTime += Time.fixedDeltaTime;
+                    peakAirY = Mathf.Max(peakAirY, transform.position.y);
+                    peakDownwardVel = Mathf.Max(peakDownwardVel, -rb.linearVelocity.y);
                     ApplyAirborneTrickControl();
                     AccumulateTrickRotation();
                 }
@@ -221,6 +228,8 @@ namespace RidersMobile.Player
         private void EvaluateLanding(ArcadeVehicleBase vehicle)
         {
             float landingAirTime = AirTime;
+            float fallDropMeters = Mathf.Max(0f, peakAirY - transform.position.y);
+            float impactDownSpeed = peakDownwardVel;
             int flips = CompletedFlips;
             int spins = CompletedSpins;
 
@@ -230,32 +239,30 @@ namespace RidersMobile.Player
             CompletedSpins = 0;
             accumulatedPitchDeg = 0f;
             accumulatedYawDeg = 0f;
+            peakDownwardVel = 0f;
 
             float tiltAngle = Vector3.Angle(transform.up, vehicle.GroundNormal);
-            bool badTilt = tiltAngle > maxCleanTiltAngle;
 
-            bool badLateral = false;
-            Vector3 flatVel = Vector3.ProjectOnPlane(rb.linearVelocity, vehicle.GroundNormal);
-            if (flatVel.magnitude > 10f)
-            {
-                Vector3 flatForward = Vector3.ProjectOnPlane(transform.forward, vehicle.GroundNormal).normalized;
-                if (flatForward.sqrMagnitude > 0.001f)
-                {
-                    float lateralAngle = Vector3.Angle(flatForward, flatVel.normalized);
-                    // Allow clean 180°/switch landings or drifting within tolerance
-                    float effectiveAngle = Mathf.Min(lateralAngle, 180f - lateralAngle);
-                    badLateral = effectiveAngle > vehicle.LateralLandingToleranceDeg;
-                }
-            }
+            // Forgiving realistic crash check: ONLY wipe out on huge falls landing directly on body/head!
+            bool hugeBodySlam = fallDropMeters >= minLethalFallHeight
+                             && impactDownSpeed >= minLethalImpactSpeed
+                             && tiltAngle > minLethalBodyTiltDeg;
+            bool invertedBigDrop = fallDropMeters >= 8.0f && tiltAngle > 118f;
 
-            if (badTilt || badLateral)
+            if (hugeBodySlam || invertedBigDrop)
             {
-                TriggerWipeout(badTilt ? "BAD LANDING ANGLE" : "SIDEWAYS SLAM");
+                TriggerWipeout("HEAVY BODY SLAM");
                 return;
             }
 
-            // Clean landing! Settle residual angular momentum smoothly
-            rb.angularVelocity *= 0.25f;
+            // Smoothly self-right crooked/sideways landings so bumps and normal jumps stay fun
+            if (tiltAngle > 24f)
+            {
+                Quaternion uprightRot = Quaternion.FromToRotation(transform.up, vehicle.GroundNormal) * rb.rotation;
+                rb.MoveRotation(Quaternion.Slerp(rb.rotation, uprightRot, 0.72f));
+                rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, Vector3.ProjectOnPlane(rb.linearVelocity, vehicle.GroundNormal), 0.25f);
+            }
+            rb.angularVelocity *= 0.18f;
 
             if (landingAirTime >= minAirTimeForLandingBonus || flips + spins > 0)
             {
@@ -264,11 +271,11 @@ namespace RidersMobile.Player
                     0f,
                     maxLandingBoost);
 
-                vehicle.ApplySpeedBoost(bonus, 72f);
+                vehicle.ApplySpeedBoost(bonus, 28f);
 
                 if (actionCamera != null)
                 {
-                    actionCamera.TriggerFovPunch(11f, 0.4f);
+                    actionCamera.TriggerFovPunch(7f, 0.35f);
                 }
 
                 OnTrickLanded?.Invoke(flips, spins, landingAirTime, bonus);
@@ -282,10 +289,11 @@ namespace RidersMobile.Player
                 return;
             }
 
-            // Ignore gentle ground grazes unless angled upside-down or heavily tilted into a surface
-            ContactPoint contact = collision.GetContact(0);
-            float contactAngle = Vector3.Angle(transform.up, contact.normal);
-            if (contactAngle > crashImpactAngle && rb.linearVelocity.magnitude > 4f)
+            // Bumping rocks/ramps while riding NEVER kills you; only huge airborne body-slam falls wipe out!
+            if (IsAirborne &&
+                (peakAirY - transform.position.y) >= minLethalFallHeight &&
+                Vector3.Angle(transform.up, Vector3.up) > 88f &&
+                collision.relativeVelocity.magnitude >= minLethalImpactSpeed)
             {
                 TriggerWipeout("CRASHED");
             }

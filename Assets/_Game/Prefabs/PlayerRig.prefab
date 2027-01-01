@@ -29,7 +29,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 6575142221843633298}
+  - {fileID: 5943600400806784131}
   m_Father: {fileID: 8624878928329754467}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2048015946918157798
@@ -61,7 +61,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 3040457082930291765}
+  - {fileID: 3391949793435180570}
   m_Father: {fileID: 8624878928329754467}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2381751246088890488
@@ -133,7 +133,7 @@ GameObject:
   - component: {fileID: 8208764667281468927}
   - component: {fileID: 4158643711727952074}
   - component: {fileID: 732604076485957161}
-  - component: {fileID: 1762402962365041970}
+  - component: {fileID: 1994865647683951568}
   m_Layer: 0
   m_Name: PlayerRig
   m_TagString: Untagged
@@ -157,7 +157,7 @@ Transform:
   - {fileID: 8777939787885527863}
   - {fileID: 6198754862878753075}
   - {fileID: 632887889905841858}
-  - {fileID: 9254805243546023}
+  - {fileID: 2954237801827286136}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!54 &1862059011831697953
@@ -169,8 +169,8 @@ Rigidbody:
   m_GameObject: {fileID: 7419071532263122786}
   serializedVersion: 5
   m_Mass: 75
-  m_LinearDamping: 0.04
-  m_AngularDamping: 1.5
+  m_LinearDamping: 0.14
+  m_AngularDamping: 1.8
   m_CenterOfMass: {x: 0, y: 0.55, z: 0}
   m_InertiaTensor: {x: 1, y: 1, z: 1}
   m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
@@ -211,15 +211,15 @@ MonoBehaviour:
     m_Bits: 4294967295
   uprightTorque: 700
   uprightDamping: 105
-  maxSpeed: 48
-  boostMaxSpeed: 62
-  throttleAccel: 26
-  coastDownhillAssist: 6
-  brakeDecel: 24
-  boostAccel: 24
-  lateralGrip: 14
-  steerYawRateDeg: 108
-  jumpVelocityChange: 9.5
+  maxSpeed: 20.5
+  boostMaxSpeed: 26
+  throttleAccel: 10.5
+  coastDownhillAssist: 1.8
+  brakeDecel: 19
+  boostAccel: 10.5
+  lateralGrip: 11.5
+  steerYawRateDeg: 84
+  jumpVelocityChange: 6.8
   bikeVisualRoot: {fileID: 6198754862878753075}
   handlebarPivot: {fileID: 0}
   frontWheelVisual: {fileID: 0}
@@ -251,17 +251,17 @@ MonoBehaviour:
     m_Bits: 4294967295
   uprightTorque: 560
   uprightDamping: 78
-  maxSpeed: 52
-  boostMaxSpeed: 68
-  thrustAccel: 28
-  coastDownhillAssist: 8
-  brakeDecel: 18
-  lateralGrip: 3
-  steerYawRateDeg: 122
-  jumpVelocityChange: 10.2
-  glideLiftFactor: 0.38
-  airBoostAccel: 30
-  airBoostUpwardAccel: 6.5
+  maxSpeed: 22.5
+  boostMaxSpeed: 28.5
+  thrustAccel: 11.5
+  coastDownhillAssist: 2.2
+  brakeDecel: 14
+  lateralGrip: 3.2
+  steerYawRateDeg: 94
+  jumpVelocityChange: 7.4
+  glideLiftFactor: 0.32
+  airBoostAccel: 12.5
+  airBoostUpwardAccel: 3.6
   boardVisualRoot: {fileID: 632887889905841858}
   leftThrusterVisual: {fileID: 0}
   rightThrusterVisual: {fileID: 0}
@@ -316,16 +316,17 @@ MonoBehaviour:
   airIdleDamping: 3.5
   flipDegreesThreshold: 290
   spinDegreesThreshold: 160
-  maxCleanTiltAngle: 44
-  crashImpactAngle: 52
-  minAirTimeForLandingBonus: 0.45
-  baseLandingBoost: 8
-  bonusPerTrick: 4
-  maxLandingBoost: 20
+  minLethalFallHeight: 13.5
+  minLethalBodyTiltDeg: 82
+  minLethalImpactSpeed: 14.5
+  minAirTimeForLandingBonus: 0.48
+  baseLandingBoost: 3.2
+  bonusPerTrick: 1.8
+  maxLandingBoost: 7.5
   safeCheckpointInterval: 0.4
-  respawnRollSpeed: 5
-  respawnCooldown: 0.25
---- !u!114 &1762402962365041970
+  respawnRollSpeed: 3.5
+  respawnCooldown: 0.35
+--- !u!114 &1994865647683951568
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -337,26 +338,25 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: afeae418e8ef440bacbea077b323ad1a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RidersMobile.Player.RiderAnimationDriver
-  riderAnimator: {fileID: 8611958351488961630}
-  riderRoot: {fileID: 9254805243546023}
+  riderAnimator: {fileID: 6871574856413395329}
+  riderRoot: {fileID: 2954237801827286136}
   bikeVisualRoot: {fileID: 6198754862878753075}
   hoverboardVisualRoot: {fileID: 632887889905841858}
   showroomDemoMode: 0
   demoGear: 0
-  demoForwardSpeed: 11
+  demoForwardSpeed: 7.5
   pedalStartSpeed: 0.35
-  pedalSpeedScale: 0.16
-  minPedalAnimSpeed: 0.8
-  maxPedalAnimSpeed: 2.6
-  crankDegPerSecondAtFullCadence: 420
-  maxRiderLeanDeg: 20
-  maxHandlebarSteerDeg: 26
-  leanResponse: 8
+  crankDegPerSecondAtCruise: 235
+  crankArmRadius: 0.165
+  pedalHalfWidth: 0.145
+  maxRiderLeanDeg: 18
+  maxHandlebarSteerDeg: 22
+  leanResponse: 7.5
   wheelRadius: 0.39
-  supermanArmSpreadDeg: 65
-  grabKneeBendDeg: 35
+  supermanArmSpreadDeg: 55
+  grabKneeBendDeg: 28
   skillBlendResponse: 6
---- !u!1001 &2425961600422371187
+--- !u!1001 &2949522584056981346
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
@@ -413,12 +413,12 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 0a2f13dbaf1b46f4d9b38afcfba71940, type: 3}
---- !u!4 &6575142221843633298 stripped
+--- !u!4 &5943600400806784131 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8833008280197417953, guid: 0a2f13dbaf1b46f4d9b38afcfba71940, type: 3}
-  m_PrefabInstance: {fileID: 2425961600422371187}
+  m_PrefabInstance: {fileID: 2949522584056981346}
   m_PrefabAsset: {fileID: 0}
---- !u!1001 &5303480675782345187
+--- !u!1001 &7009519676532470844
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
@@ -470,6 +470,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4805377616466003575, guid: f3035910c5cef4c49b349bafe19ee650, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: d2eb89c58f4947e4d8efab4ecc40a087, type: 2}
     - target: {fileID: 8771091787928289351, guid: f3035910c5cef4c49b349bafe19ee650, type: 3}
       propertyPath: m_Name
       value: rider_character
@@ -479,17 +483,17 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: -4161369568681901532, guid: f3035910c5cef4c49b349bafe19ee650, type: 3}
---- !u!4 &9254805243546023 stripped
+--- !u!4 &2954237801827286136 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -3910990755373119420, guid: f3035910c5cef4c49b349bafe19ee650, type: 3}
-  m_PrefabInstance: {fileID: 5303480675782345187}
+  m_PrefabInstance: {fileID: 7009519676532470844}
   m_PrefabAsset: {fileID: 0}
---- !u!95 &8611958351488961630 stripped
+--- !u!95 &6871574856413395329 stripped
 Animator:
   m_CorrespondingSourceObject: {fileID: -4748361991329772099, guid: f3035910c5cef4c49b349bafe19ee650, type: 3}
-  m_PrefabInstance: {fileID: 5303480675782345187}
+  m_PrefabInstance: {fileID: 7009519676532470844}
   m_PrefabAsset: {fileID: 0}
---- !u!1001 &7172124494923263089
+--- !u!1001 &7398287174385260126
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
@@ -537,6 +541,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -262222347025777166, guid: 1c40fcfd06b5ef14eb425304e054ae38, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 6e971997fba748346b844bb6a4d49474, type: 2}
     - target: {fileID: 8771091787928289351, guid: 1c40fcfd06b5ef14eb425304e054ae38, type: 3}
       propertyPath: m_Name
       value: mountain_bike
@@ -546,8 +554,8 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: -4161369568681901532, guid: 1c40fcfd06b5ef14eb425304e054ae38, type: 3}
---- !u!4 &3040457082930291765 stripped
+--- !u!4 &3391949793435180570 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -3910990755373119420, guid: 1c40fcfd06b5ef14eb425304e054ae38, type: 3}
-  m_PrefabInstance: {fileID: 7172124494923263089}
+  m_PrefabInstance: {fileID: 7398287174385260126}
   m_PrefabAsset: {fileID: 0}

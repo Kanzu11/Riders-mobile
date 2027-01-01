@@ -16,10 +16,10 @@ namespace RidersMobile.World
         private const int SlotCount = 3;
         private const float StartZ = 780f;
         private const float SegmentLength = 196f;
-        private const int XSegs = 56;
+        private const int XSegs = 72;
         private const int ZSegs = 64;
         private const int RowsPerBuildSlice = 16;
-        private const int PropsPerSlot = 12;
+        private const int PropsPerSlot = 16;
 
         [Header("References")]
         [SerializeField] private Transform playerTransform;
@@ -191,10 +191,10 @@ namespace RidersMobile.World
                 mesh.MarkDynamic();
 
                 GameObject ramp = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                ramp.name = $"InfiniteRamp_{s}";
+                ramp.name = $"InfiniteRampVisual_{s}";
                 ramp.transform.SetParent(go.transform, false);
                 Collider rc = ramp.GetComponent<Collider>();
-                if (rc != null) rc.sharedMaterial = zeroFrictionMaterial;
+                if (rc != null) Destroy(rc); // Visual marker only: terrain MeshCollider handles snag-free launch!
                 ramp.SetActive(false);
 
                 slots[s] = new TerrainSlot
@@ -218,9 +218,10 @@ namespace RidersMobile.World
             {
                 GameObject oobGo = new GameObject("InfiniteSafetyNet_OOB");
                 oobGo.transform.SetParent(transform, false);
+                oobGo.transform.position = new Vector3(0f, -500f, 0f);
                 trailingOobCollider = oobGo.AddComponent<BoxCollider>();
                 trailingOobCollider.isTrigger = true;
-                trailingOobCollider.size = new Vector3(1200f, 36f, 1200f);
+                trailingOobCollider.size = new Vector3(2400f, 40f, 2400f);
                 oobGo.AddComponent<OutOfBoundsZone>();
             }
 
@@ -257,10 +258,12 @@ namespace RidersMobile.World
 
             Vector3 pPos = playerTransform.position;
 
-            // Keep trailing safety net 110m beneath player so endless descents past y = -1000m stay safe
-            if (trailingOobCollider != null && pPos.z > StartZ - 120f)
+            // ALWAYS keep trailing safety net 140m below terrain & player so mid-mountain descents NEVER trigger false OOB wipeouts!
+            if (trailingOobCollider != null)
             {
-                trailingOobCollider.transform.position = new Vector3(pPos.x, pPos.y - 110f, pPos.z);
+                float terrainY = ProceduralBiomeTerrain.EvaluateHeight(activeBiome, pPos.x, pPos.z);
+                float safeFloorY = Mathf.Min(pPos.y, terrainY) - 140f;
+                trailingOobCollider.transform.position = new Vector3(pPos.x, safeFloorY, pPos.z);
             }
 
             // Advance any in-progress time-sliced slot rebuild

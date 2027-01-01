@@ -201,7 +201,7 @@ namespace RidersMobile.Player
 
             if (isBoosting && !wasBoostHeld && actionCamera != null)
             {
-                actionCamera.TriggerFovPunch(6.5f, 0.28f);
+                actionCamera.TriggerFovPunch(5.5f, 0.28f);
             }
             wasBoostHeld = isBoosting;
 
@@ -226,7 +226,7 @@ namespace RidersMobile.Player
             if (cameraWindStreaks != null)
             {
                 var emission = cameraWindStreaks.emission;
-                float rate = speed > 18f ? Mathf.Lerp(0f, 40f * qScale, Mathf.Clamp01((speed - 18f) / 36f)) : 0f;
+                float rate = speed > 12.5f ? Mathf.Lerp(0f, 38f * qScale, Mathf.Clamp01((speed - 12.5f) / 14f)) : 0f;
                 emission.rateOverTime = rate;
             }
 

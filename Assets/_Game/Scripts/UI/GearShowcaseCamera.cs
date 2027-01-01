@@ -12,16 +12,18 @@ namespace RidersMobile.UI
         [SerializeField] private Transform turntablePlatform;
         [SerializeField] private Transform bikeFocusPoint;
         [SerializeField] private Transform hoverboardFocusPoint;
+        [SerializeField] private GameObject bikeShowcaseRig;
+        [SerializeField] private GameObject hoverShowcaseRig;
         [SerializeField] private Light keyLight;
         [SerializeField] private Renderer podiumAccentRenderer;
 
-        [Header("Framing")]
-        [SerializeField] private Vector3 cameraOffset = new Vector3(1.1f, 1.55f, -4.4f);
-        [SerializeField] private float autoSpinSpeedDeg = 18f;
+        [Header("Close-Up Professional Framing")]
+        [SerializeField] private Vector3 cameraOffset = new Vector3(0.32f, 1.12f, -2.55f);
+        [SerializeField] private float autoSpinSpeedDeg = 16f;
         [SerializeField] private float dragOrbitSensitivity = 0.35f;
         [SerializeField] private float focusLerpSpeed = 6f;
-        [SerializeField] private float bikeFov = 46f;
-        [SerializeField] private float hoverboardFov = 42f;
+        [SerializeField] private float bikeFov = 37f;
+        [SerializeField] private float hoverboardFov = 35f;
 
         [Header("Map Preview Colors")]
         [SerializeField] private Color alpineSky = new Color(0.50f, 0.72f, 0.94f, 1f);
@@ -88,6 +90,12 @@ namespace RidersMobile.UI
             }
         }
 
+        public void SetShowcaseRigs(GameObject bikeRig, GameObject hoverRig)
+        {
+            bikeShowcaseRig = bikeRig;
+            hoverShowcaseRig = hoverRig;
+        }
+
         public void SetFocusedGear(GearType gear)
         {
             focusedGear = gear;
@@ -95,6 +103,9 @@ namespace RidersMobile.UI
             targetPodiumColor = gear == GearType.MountainBike
                 ? new Color(1.00f, 0.45f, 0.10f, 1f)
                 : new Color(0.10f, 0.88f, 1.00f, 1f);
+
+            if (bikeShowcaseRig != null) bikeShowcaseRig.SetActive(gear == GearType.MountainBike);
+            if (hoverShowcaseRig != null) hoverShowcaseRig.SetActive(gear == GearType.Hoverboard);
         }
 
         public void ApplyMapThemePreview(MapId mapId)

@@ -5,14 +5,15 @@ using UnityEngine;
 namespace RidersMobile.Player
 {
     /// <summary>
-    /// Drives the GLB rider and bike from live gameplay state (or animated
-    /// showroom demo mode): pedalling cadence from forward speed, steering
-    /// lean and handlebar turn, wheel and crank spin, hoverboard balance sway,
-    /// gear-switch clip, and airborne skill poses layered after the Animator.
+    /// Drives the sculpted GLB rider and bike with Zero-Twist Analytical 2-Bone
+    /// Planar Hinge IK (replaces the broken antipodal leg curves in Pedal.anim).
+    /// Feet lock directly to the spinning Crank pedals with forward-pointing knees,
+    /// hands track the turning Steering handlebars, and level-pedal attack stance
+    /// engages automatically when coasting or airborne.
     /// </summary>
     public class RiderAnimationDriver : MonoBehaviour
     {
-        [Header("References (auto-found when empty)")]
+        [Header("References")]
         [SerializeField] private Animator riderAnimator;
         [SerializeField] private Transform riderRoot;
         [SerializeField] private Transform bikeVisualRoot;
@@ -21,45 +22,53 @@ namespace RidersMobile.Player
         [Header("Showroom Demo Mode (Main Menu)")]
         [SerializeField] private bool showroomDemoMode;
         [SerializeField] private GearType demoGear = GearType.MountainBike;
-        [SerializeField] private float demoForwardSpeed = 11f;
+        [SerializeField] private float demoForwardSpeed = 7.5f;
 
-        [Header("Pedalling")]
+        [Header("Pedalling & Crank")]
         [SerializeField] private float pedalStartSpeed = 0.35f;
-        [SerializeField] private float pedalSpeedScale = 0.16f;
-        [SerializeField] private float minPedalAnimSpeed = 0.80f;
-        [SerializeField] private float maxPedalAnimSpeed = 2.6f;
-        [SerializeField] private float crankDegPerSecondAtFullCadence = 420f;
+        [SerializeField] private float crankDegPerSecondAtCruise = 235f;
+        [SerializeField] private float crankArmRadius = 0.165f;
+        [SerializeField] private float pedalHalfWidth = 0.145f;
 
-        [Header("Steering And Lean")]
-        [SerializeField] private float maxRiderLeanDeg = 20f;
-        [SerializeField] private float maxHandlebarSteerDeg = 26f;
-        [SerializeField] private float leanResponse = 8f;
+        [Header("Steering & Lean")]
+        [SerializeField] private float maxRiderLeanDeg = 18f;
+        [SerializeField] private float maxHandlebarSteerDeg = 22f;
+        [SerializeField] private float leanResponse = 7.5f;
         [SerializeField] private float wheelRadius = 0.39f;
 
         [Header("Airborne Skills")]
-        [SerializeField] private float supermanArmSpreadDeg = 65f;
-        [SerializeField] private float grabKneeBendDeg = 35f;
+        [SerializeField] private float supermanArmSpreadDeg = 55f;
+        [SerializeField] private float grabKneeBendDeg = 28f;
         [SerializeField] private float skillBlendResponse = 6f;
 
         private GearSwitcher gearSwitcher;
         private TrickSystem trickSystem;
         private ArcadeVehicleBase activeVehicle;
 
+        // Bike bones
         private Transform steeringBone;
         private Transform frontWheelBone;
         private Transform rearWheelBone;
         private Transform crankBone;
         private Transform suspensionBone;
 
-        private Transform leftUpperArm;
-        private Transform rightUpperArm;
-        private Transform leftLowerLeg;
-        private Transform rightLowerLeg;
+        // Rider bones
+        private Transform hipsBone;
         private Transform chestBone;
+        private Transform leftUpperLeg, leftLowerLeg, leftFoot, leftToe;
+        private Transform rightUpperLeg, rightLowerLeg, rightFoot, rightToe;
+        private Transform leftUpperArm, leftLowerArm, leftHand;
+        private Transform rightUpperArm, rightLowerArm, rightHand;
+
+        // Untwisted bind-pose local rotations cached before Animator overrides them
+        private Quaternion lULBind, lLLBind, lFootBind;
+        private Quaternion rULBind, rLLBind, rFootBind;
+        private Quaternion lUABind, lLABind, rUABind, rLABind;
+        private bool bindPoseCached;
 
         private string currentClip = string.Empty;
         private float wheelSpinAngle;
-        private float crankAngle;
+        private float crankAngle = 90f;
         private float currentLean;
         private float skillBlend;
         private float switchClipUntil = -999f;
@@ -72,7 +81,7 @@ namespace RidersMobile.Player
             Transform hoverTf,
             bool demoMode = false,
             GearType showroomGear = GearType.MountainBike,
-            float showroomSpeed = 11f)
+            float showroomSpeed = 7.5f)
         {
             riderAnimator = anim;
             riderRoot = riderTf;
@@ -88,24 +97,26 @@ namespace RidersMobile.Player
             gearSwitcher = GetComponent<GearSwitcher>();
             trickSystem = GetComponent<TrickSystem>();
             AutoFindReferences();
+            CacheBindPose();
         }
 
         private void Start()
         {
             AutoFindReferences();
+            CacheBindPose();
             if (riderAnimator != null)
             {
                 riderAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                 riderAnimator.applyRootMotion = false;
-                string initialClip = showroomDemoMode
-                    ? (demoGear == GearType.MountainBike ? "Pedal" : "HoverboardBalance")
+                string startClip = showroomDemoMode
+                    ? (demoGear == GearType.MountainBike ? "RidePose" : "HoverboardBalance")
                     : (gearSwitcher != null && gearSwitcher.CurrentGear == GearType.Hoverboard ? "HoverboardBalance" : "RidePose");
 
-                int hash = Animator.StringToHash(initialClip);
+                int hash = Animator.StringToHash(startClip);
                 if (riderAnimator.HasState(0, hash))
                 {
                     riderAnimator.Play(hash, 0, 0f);
-                    currentClip = initialClip;
+                    currentClip = startClip;
                 }
             }
         }
@@ -135,24 +146,14 @@ namespace RidersMobile.Player
                 Animator[] animators = GetComponentsInChildren<Animator>(true);
                 for (int i = 0; i < animators.Length; i++)
                 {
-                    if (animators[i].transform.name.Contains("rider"))
-                    {
-                        riderAnimator = animators[i];
-                        break;
-                    }
+                    if (animators[i].transform.name.Contains("rider")) { riderAnimator = animators[i]; break; }
                 }
-                if (riderAnimator == null && animators.Length > 0)
-                {
-                    riderAnimator = animators[0];
-                }
+                if (riderAnimator == null && animators.Length > 0) riderAnimator = animators[0];
             }
 
-            if (riderRoot == null && riderAnimator != null)
-            {
-                riderRoot = riderAnimator.transform;
-            }
-            if (bikeVisualRoot == null) bikeVisualRoot = FindDeep(transform, "BikeVisual");
-            if (hoverboardVisualRoot == null) hoverboardVisualRoot = FindDeep(transform, "HoverboardVisual");
+            if (riderRoot == null && riderAnimator != null) riderRoot = riderAnimator.transform;
+            if (bikeVisualRoot == null) bikeVisualRoot = FindDeep(transform, "BikeVisual") ?? FindDeep(transform, "mountain_bike");
+            if (hoverboardVisualRoot == null) hoverboardVisualRoot = FindDeep(transform, "HoverboardVisual") ?? FindDeep(transform, "hoverboard");
 
             if (bikeVisualRoot != null)
             {
@@ -165,30 +166,45 @@ namespace RidersMobile.Player
 
             if (riderRoot != null)
             {
-                leftUpperArm = FindDeep(riderRoot, "LeftUpperArm");
-                rightUpperArm = FindDeep(riderRoot, "RightUpperArm");
-                leftLowerLeg = FindDeep(riderRoot, "LeftLowerLeg");
-                rightLowerLeg = FindDeep(riderRoot, "RightLowerLeg");
+                hipsBone = FindDeep(riderRoot, "Hips");
                 chestBone = FindDeep(riderRoot, "Chest");
+                leftUpperLeg = FindDeep(riderRoot, "LeftUpperLeg");
+                leftLowerLeg = FindDeep(riderRoot, "LeftLowerLeg");
+                leftFoot = FindDeep(riderRoot, "LeftFoot");
+                leftToe = FindDeep(riderRoot, "LeftToe");
+                rightUpperLeg = FindDeep(riderRoot, "RightUpperLeg");
+                rightLowerLeg = FindDeep(riderRoot, "RightLowerLeg");
+                rightFoot = FindDeep(riderRoot, "RightFoot");
+                rightToe = FindDeep(riderRoot, "RightToe");
+                leftUpperArm = FindDeep(riderRoot, "LeftUpperArm");
+                leftLowerArm = FindDeep(riderRoot, "LeftLowerArm");
+                leftHand = FindDeep(riderRoot, "LeftHand");
+                rightUpperArm = FindDeep(riderRoot, "RightUpperArm");
+                rightLowerArm = FindDeep(riderRoot, "RightLowerArm");
+                rightHand = FindDeep(riderRoot, "RightHand");
             }
         }
 
-        private static Transform FindDeep(Transform root, string targetName)
+        private void CacheBindPose()
         {
-            if (root == null) return null;
-            if (root.name == targetName) return root;
-            for (int i = 0; i < root.childCount; i++)
-            {
-                Transform found = FindDeep(root.GetChild(i), targetName);
-                if (found != null) return found;
-            }
-            return null;
+            if (bindPoseCached || leftUpperLeg == null || rightUpperLeg == null) return;
+            lULBind = leftUpperLeg.localRotation;
+            lLLBind = leftLowerLeg != null ? leftLowerLeg.localRotation : Quaternion.identity;
+            lFootBind = leftFoot != null ? leftFoot.localRotation : Quaternion.identity;
+            rULBind = rightUpperLeg.localRotation;
+            rLLBind = rightLowerLeg != null ? rightLowerLeg.localRotation : Quaternion.identity;
+            rFootBind = rightFoot != null ? rightFoot.localRotation : Quaternion.identity;
+
+            lUABind = leftUpperArm != null ? leftUpperArm.localRotation : Quaternion.identity;
+            lLABind = leftLowerArm != null ? leftLowerArm.localRotation : Quaternion.identity;
+            rUABind = rightUpperArm != null ? rightUpperArm.localRotation : Quaternion.identity;
+            rLABind = rightLowerArm != null ? rightLowerArm.localRotation : Quaternion.identity;
+            bindPoseCached = true;
         }
 
         private void HandleGearSwitched(GearType gear)
         {
             if (showroomDemoMode) return;
-
             if (gear == GearType.Hoverboard)
             {
                 PlayClip("SwitchToHoverboard", 0.08f);
@@ -226,18 +242,28 @@ namespace RidersMobile.Player
             Vector2 move = input != null ? input.MoveInput : Vector2.zero;
             bool boosting = input != null && input.BoostHeld;
             bool isBike = gearSwitcher.CurrentGear == GearType.MountainBike;
-            bool airborne = trickSystem != null
-                ? trickSystem.IsAirborne
-                : !activeVehicle.IsGrounded;
+            bool airborne = trickSystem != null ? trickSystem.IsAirborne : !activeVehicle.IsGrounded;
             float forwardSpeed = activeVehicle.ForwardSpeed;
 
-            UpdateRiderClip(isBike, airborne, move, forwardSpeed);
-            UpdateLeanAndSteering(isBike, move, airborne, Time.deltaTime);
-            if (isBike)
+            if (Time.time >= switchClipUntil)
             {
-                UpdateBikeBones(move, forwardSpeed, airborne, Time.deltaTime);
+                // Always use clean RidePose for bike upper body (analytical IK drives cycling legs!)
+                if (isBike)
+                {
+                    PlayClip("RidePose", 0.16f);
+                    if (riderAnimator != null) riderAnimator.speed = 1f;
+                }
+                else
+                {
+                    PlayClip(airborne ? "HoverboardPose" : "HoverboardBalance", 0.20f);
+                    if (riderAnimator != null) riderAnimator.speed = airborne ? 1f : 1f + Mathf.Abs(move.x) * 0.45f;
+                }
             }
-            UpdateSkillBlend(airborne, boosting);
+
+            UpdateLeanAndSteering(isBike, move, airborne, Time.deltaTime);
+            if (isBike) UpdateBikeBones(move, forwardSpeed, airborne, Time.deltaTime);
+            float targetSkill = airborne && boosting ? 1f : 0f;
+            skillBlend = Mathf.Lerp(skillBlend, targetSkill, skillBlendResponse * Time.deltaTime);
         }
 
         private void UpdateShowroomDemo()
@@ -245,71 +271,29 @@ namespace RidersMobile.Player
             float dt = Time.unscaledDeltaTime;
             float t = Time.unscaledTime;
             bool isBike = demoGear == GearType.MountainBike;
-            float carve = Mathf.Sin(t * 1.15f) * 0.45f;
+            float carve = Mathf.Sin(t * 0.95f) * 0.35f;
             Vector2 demoMove = new Vector2(carve, 1f);
 
-            if (riderAnimator != null)
-            {
-                if (isBike)
-                {
-                    PlayClip("Pedal", 0.16f);
-                    riderAnimator.speed = 1.25f;
-                }
-                else
-                {
-                    PlayClip("HoverboardBalance", 0.22f);
-                    riderAnimator.speed = 1.0f + Mathf.Abs(carve) * 0.35f;
-                }
-            }
-
-            UpdateLeanAndSteering(isBike, demoMove, airborne: false, dt);
             if (isBike)
             {
+                PlayClip("RidePose", 0.15f);
+                if (riderAnimator != null) riderAnimator.speed = 1f;
+                UpdateLeanAndSteering(true, demoMove, airborne: false, dt);
                 UpdateBikeBones(demoMove, demoForwardSpeed, airborne: false, dt);
-            }
-            else if (hoverboardVisualRoot != null)
-            {
-                hoverboardVisualRoot.localPosition = new Vector3(0f, Mathf.Sin(t * 3.1f) * 0.055f, 0f);
-                if (riderRoot != null)
-                {
-                    Vector3 rp = riderRoot.localPosition;
-                    rp.y = Mathf.Sin(t * 3.1f) * 0.055f;
-                    riderRoot.localPosition = rp;
-                }
-            }
-        }
-
-        private void UpdateRiderClip(bool isBike, bool airborne, Vector2 move, float forwardSpeed)
-        {
-            if (riderAnimator == null) return;
-
-            if (Time.time < switchClipUntil)
-            {
-                riderAnimator.speed = 1f;
-                return;
-            }
-
-            if (!isBike)
-            {
-                PlayClip(airborne ? "HoverboardPose" : "HoverboardBalance", 0.22f);
-                riderAnimator.speed = airborne ? 1f : 1f + Mathf.Abs(move.x) * 0.6f;
-                return;
-            }
-
-            bool pedalling = !airborne
-                && forwardSpeed > pedalStartSpeed
-                && move.y > -0.1f;
-            if (pedalling)
-            {
-                PlayClip("Pedal", 0.14f);
-                riderAnimator.speed = Mathf.Clamp(
-                    Mathf.Max(forwardSpeed * pedalSpeedScale, minPedalAnimSpeed),
-                    minPedalAnimSpeed, maxPedalAnimSpeed);
             }
             else
             {
-                PlayClip("RidePose", 0.18f);
-                riderAnimator.speed = 1f;
+                PlayClip("HoverboardBalance", 0.20f);
+                if (riderAnimator != null) riderAnimator.speed = 1.0f;
+                UpdateLeanAndSteering(false, demoMove, airborne: false, dt);
+                float bob = Mathf.Sin(t * 2.8f) * 0.045f;
+                if (hoverboardVisualRoot != null) hoverboardVisualRoot.localPosition = new Vector3(0f, bob, 0f);
+                if (riderRoot != null)
+                {
+                    Vector3 rp = riderRoot.localPosition;
+                    rp.y = bob;
+                    riderRoot.localPosition = rp;
+                }
             }
         }
 
@@ -325,8 +309,7 @@ namespace RidersMobile.Player
 
             if (isBike && steeringBone != null)
             {
-                float steer = move.x * maxHandlebarSteerDeg;
-                steeringBone.localRotation = Quaternion.AngleAxis(steer, Vector3.up);
+                steeringBone.localRotation = Quaternion.AngleAxis(move.x * maxHandlebarSteerDeg, Vector3.up);
             }
         }
 
@@ -338,12 +321,19 @@ namespace RidersMobile.Player
             if (frontWheelBone != null) frontWheelBone.localRotation = wheelRot;
             if (rearWheelBone != null) rearWheelBone.localRotation = wheelRot;
 
-            bool pedalling = !airborne && forwardSpeed > pedalStartSpeed && move.y > -0.1f;
+            bool pedalling = showroomDemoMode || (!airborne && forwardSpeed > pedalStartSpeed && move.y > -0.1f && forwardSpeed < 16f);
             if (pedalling)
             {
-                float cadence = Mathf.Clamp01(Mathf.Max(0.45f, forwardSpeed / 16f));
-                crankAngle += crankDegPerSecondAtFullCadence * cadence * dt;
+                float cadenceScale = Mathf.Clamp(forwardSpeed / 8.5f, 0.48f, 1.35f);
+                crankAngle += crankDegPerSecondAtCruise * cadenceScale * dt;
             }
+            else
+            {
+                // Level-pedal attack stance (90° or 270° horizontal) when coasting fast or airborne
+                float targetLevel = Mathf.Repeat(crankAngle, 360f) < 180f ? 90f : 270f;
+                crankAngle = Mathf.LerpAngle(crankAngle, targetLevel, Mathf.Clamp01(dt * 6f));
+            }
+
             if (crankBone != null)
             {
                 crankBone.localRotation = Quaternion.AngleAxis(crankAngle, Vector3.right);
@@ -351,24 +341,24 @@ namespace RidersMobile.Player
 
             if (suspensionBone != null && activeVehicle != null)
             {
-                float compression = activeVehicle.IsGrounded
-                    ? Mathf.Clamp01(activeVehicle.GroundedRatio) * 4f
-                    : -3f;
+                float compression = activeVehicle.IsGrounded ? Mathf.Clamp01(activeVehicle.GroundedRatio) * 3.5f : -2.5f;
                 suspensionBone.localRotation = Quaternion.AngleAxis(compression, Vector3.right);
             }
         }
 
-        private void UpdateSkillBlend(bool airborne, bool boosting)
-        {
-            float target = airborne && boosting ? 1f : 0f;
-            skillBlend = Mathf.Lerp(skillBlend, target, skillBlendResponse * Time.deltaTime);
-        }
-
         private void LateUpdate()
         {
+            bool isBike = showroomDemoMode
+                ? (demoGear == GearType.MountainBike)
+                : (gearSwitcher != null && gearSwitcher.CurrentGear == GearType.MountainBike);
+
+            if (isBike && bikeVisualRoot != null && bindPoseCached && crankBone != null)
+            {
+                ApplyBikeCyclingAndHandlebarIK();
+            }
+
             if (skillBlend > 0.01f && !showroomDemoMode)
             {
-                bool isBike = gearSwitcher != null && gearSwitcher.CurrentGear == GearType.MountainBike;
                 if (isBike)
                 {
                     RotateBone(leftUpperArm, Vector3.forward, supermanArmSpreadDeg * skillBlend);
@@ -378,13 +368,123 @@ namespace RidersMobile.Player
                 {
                     RotateBone(leftLowerLeg, Vector3.right, grabKneeBendDeg * skillBlend);
                     RotateBone(rightLowerLeg, Vector3.right, grabKneeBendDeg * skillBlend);
-                    RotateBone(rightUpperArm, Vector3.forward, -supermanArmSpreadDeg * 0.7f * skillBlend);
                 }
             }
 
             if (chestBone != null && Mathf.Abs(currentLean) > 0.1f)
             {
-                RotateBone(chestBone, Vector3.up, -currentLean * 0.35f);
+                RotateBone(chestBone, Vector3.up, -currentLean * 0.30f);
+            }
+        }
+
+        private void ApplyBikeCyclingAndHandlebarIK()
+        {
+            Vector3 bikeFwd = bikeVisualRoot.forward;
+            Vector3 bikeUp = bikeVisualRoot.up;
+            Vector3 bikeRight = bikeVisualRoot.right;
+
+            // Seat rider cleanly above the saddle with subtle athletic cadence bob
+            if (hipsBone != null)
+            {
+                float bob = Mathf.Sin(crankAngle * Mathf.Deg2Rad * 2f) * 0.014f;
+                hipsBone.localPosition = new Vector3(0f, 0.90f + bob, -0.15f);
+            }
+
+            // Mechanical 1:1 pedal targets directly from spinning crankBone (Left = +X, Right = -X in rider_character.glb!)
+            Vector3 leftPedalTarget = crankBone.TransformPoint(new Vector3(pedalHalfWidth, 0f, crankArmRadius));
+            Vector3 rightPedalTarget = crankBone.TransformPoint(new Vector3(-pedalHalfWidth, 0f, -crankArmRadius));
+
+            // Forward-pointing knee poles guarantee zero twist & zero hyperextension!
+            Vector3 leftKneePole = (bikeFwd + bikeUp * 0.45f + bikeRight * 0.06f).normalized;
+            Vector3 rightKneePole = (bikeFwd + bikeUp * 0.45f - bikeRight * 0.06f).normalized;
+
+            SolveZeroTwistLimbIK(leftUpperLeg, leftLowerLeg, leftFoot, lULBind, lLLBind, lFootBind, leftPedalTarget, leftKneePole);
+            SolveZeroTwistLimbIK(rightUpperLeg, rightLowerLeg, rightFoot, rULBind, rLLBind, rFootBind, rightPedalTarget, rightKneePole);
+
+            // Keep feet flat/horizontal in bike sagittal plane with subtle natural ankle flex
+            float leftAnkleFlex = Mathf.Sin(crankAngle * Mathf.Deg2Rad) * 9f;
+            float rightAnkleFlex = Mathf.Sin((crankAngle + 180f) * Mathf.Deg2Rad) * 9f;
+            AlignFootToPedal(leftFoot, leftToe, bikeFwd, bikeRight, leftAnkleFlex);
+            AlignFootToPedal(rightFoot, rightToe, bikeFwd, bikeRight, rightAnkleFlex);
+
+            // Track hands smoothly to turning handlebar grips when not doing airborne superman skill
+            if (steeringBone != null && skillBlend < 0.1f)
+            {
+                Vector3 leftGrip = steeringBone.TransformPoint(new Vector3(0.30f, 0.05f, -0.04f));
+                Vector3 rightGrip = steeringBone.TransformPoint(new Vector3(-0.30f, 0.05f, -0.04f));
+                Vector3 leftElbowPole = (-bikeFwd * 0.6f + bikeRight * 0.7f - bikeUp * 0.35f).normalized;
+                Vector3 rightElbowPole = (-bikeFwd * 0.6f - bikeRight * 0.7f - bikeUp * 0.35f).normalized;
+
+                if (leftUpperArm != null && leftLowerArm != null && leftHand != null)
+                {
+                    SolveZeroTwistLimbIK(leftUpperArm, leftLowerArm, leftHand, lUABind, lLABind, leftHand.localRotation, leftGrip, leftElbowPole);
+                }
+                if (rightUpperArm != null && rightLowerArm != null && rightHand != null)
+                {
+                    SolveZeroTwistLimbIK(rightUpperArm, rightLowerArm, rightHand, rUABind, rLABind, rightHand.localRotation, rightGrip, rightElbowPole);
+                }
+            }
+        }
+
+        private static void SolveZeroTwistLimbIK(
+            Transform upper, Transform lower, Transform endBone,
+            Quaternion upperBind, Quaternion lowerBind, Quaternion endBind,
+            Vector3 targetWorldPos, Vector3 poleWorldDir)
+        {
+            if (upper == null || lower == null || endBone == null) return;
+
+            // Reset to untwisted bind pose before applying minimal-arc planar swing
+            upper.localRotation = upperBind;
+            lower.localRotation = lowerBind;
+            endBone.localRotation = endBind;
+
+            Vector3 rootPos = upper.position;
+            float l1 = Vector3.Distance(rootPos, lower.position);
+            float l2 = Vector3.Distance(lower.position, endBone.position);
+            if (l1 < 0.01f || l2 < 0.01f) return;
+
+            Vector3 toTarget = targetWorldPos - rootPos;
+            float rawDist = toTarget.magnitude;
+            if (rawDist < 0.001f) return;
+            Vector3 dirToTarget = toTarget / rawDist;
+
+            float d = Mathf.Clamp(rawDist, Mathf.Abs(l1 - l2) + 0.02f, (l1 + l2) * 0.992f);
+
+            // Compute hinge bend direction strictly inside the sagittal plane
+            Vector3 planeNormal = Vector3.Cross(poleWorldDir, dirToTarget);
+            if (planeNormal.sqrMagnitude < 0.0001f) planeNormal = Vector3.Cross(Vector3.right, dirToTarget);
+            planeNormal.Normalize();
+
+            Vector3 bendDir = Vector3.Cross(dirToTarget, planeNormal).normalized;
+            if (Vector3.Dot(bendDir, poleWorldDir) < 0f) bendDir = -bendDir;
+
+            float cosA = Mathf.Clamp((l1 * l1 + d * d - l2 * l2) / (2f * l1 * d), -1f, 1f);
+            float sinA = Mathf.Sqrt(Mathf.Max(0f, 1f - cosA * cosA));
+            Vector3 midTargetPos = rootPos + (dirToTarget * cosA + bendDir * sinA) * l1;
+
+            Vector3 curUpperDir = (lower.position - rootPos).normalized;
+            Vector3 newUpperDir = (midTargetPos - rootPos).normalized;
+            if (curUpperDir.sqrMagnitude > 0.001f && newUpperDir.sqrMagnitude > 0.001f)
+            {
+                upper.rotation = Quaternion.FromToRotation(curUpperDir, newUpperDir) * upper.rotation;
+            }
+
+            Vector3 curLowerDir = (endBone.position - lower.position).normalized;
+            Vector3 newLowerDir = (targetWorldPos - lower.position).normalized;
+            if (curLowerDir.sqrMagnitude > 0.001f && newLowerDir.sqrMagnitude > 0.001f)
+            {
+                lower.rotation = Quaternion.FromToRotation(curLowerDir, newLowerDir) * lower.rotation;
+            }
+        }
+
+        private static void AlignFootToPedal(Transform foot, Transform toe, Vector3 bikeFwd, Vector3 bikeRight, float pitchDeg)
+        {
+            if (foot == null || toe == null) return;
+            Vector3 curToeDir = (toe.position - foot.position).normalized;
+            Vector3 desiredFwd = (Quaternion.AngleAxis(pitchDeg, bikeRight) * bikeFwd).normalized;
+            if (curToeDir.sqrMagnitude > 0.001f && desiredFwd.sqrMagnitude > 0.001f)
+            {
+                foot.rotation = Quaternion.FromToRotation(curToeDir, desiredFwd) * foot.rotation;
             }
         }
 
@@ -392,6 +492,18 @@ namespace RidersMobile.Player
         {
             if (bone == null) return;
             bone.localRotation *= Quaternion.AngleAxis(degrees, localAxis);
+        }
+
+        private static Transform FindDeep(Transform root, string targetName)
+        {
+            if (root == null) return null;
+            if (root.name == targetName) return root;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform found = FindDeep(root.GetChild(i), targetName);
+                if (found != null) return found;
+            }
+            return null;
         }
     }
 }

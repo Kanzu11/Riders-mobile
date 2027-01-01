@@ -12,10 +12,10 @@ namespace RidersMobile.Player
         [SerializeField] private Camera cam;
 
         [Header("Follow Framing")]
-        [SerializeField] private Vector3 groundOffset = new Vector3(0f, 2.7f, -6.8f);
-        [SerializeField] private Vector3 airExtraOffset = new Vector3(0f, 1.6f, -3.8f);
-        [SerializeField] private float lookAheadDistance = 4.5f;
-        [SerializeField] private float targetHeightOffset = 1.2f;
+        [SerializeField] private Vector3 groundOffset = new Vector3(0f, 2.05f, -4.6f);
+        [SerializeField] private Vector3 airExtraOffset = new Vector3(0f, 1.15f, -2.4f);
+        [SerializeField] private float lookAheadDistance = 4.2f;
+        [SerializeField] private float targetHeightOffset = 1.08f;
         [SerializeField] private float positionSmoothTime = 0.07f;
         [SerializeField] private float offsetBlendSpeed = 5.5f;
         [SerializeField] private float rotationLerpSpeed = 10f;
@@ -26,9 +26,9 @@ namespace RidersMobile.Player
         [SerializeField] private LayerMask collisionMask = ~0;
 
         [Header("Dynamic FOV")]
-        [SerializeField] private float baseFov = 62f;
-        [SerializeField] private float maxSpeedFov = 86f;
-        [SerializeField] private float maxSpeedForFov = 55f;
+        [SerializeField] private float baseFov = 58f;
+        [SerializeField] private float maxSpeedFov = 72f;
+        [SerializeField] private float maxSpeedForFov = 25f;
         [SerializeField] private float fovSmoothSpeed = 7.5f;
 
         private Vector3 positionVelocity;

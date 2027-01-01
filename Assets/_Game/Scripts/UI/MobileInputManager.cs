@@ -13,6 +13,7 @@ namespace RidersMobile.UI
         [SerializeField] private VirtualJoystick moveJoystick;
         [SerializeField] private MobileActionButton jumpTrickButton;
         [SerializeField] private MobileActionButton boostButton;
+        [SerializeField] private MobileActionButton brakeButton;
         [SerializeField] private MobileActionButton gearSwitchButton;
         [SerializeField] private MobileActionButton resetButton;
 
@@ -24,6 +25,7 @@ namespace RidersMobile.UI
         public bool JumpPressedThisFrame { get; private set; }
         public bool JumpReleasedThisFrame { get; private set; }
         public bool BoostHeld { get; private set; }
+        public bool BrakeHeld { get; private set; }
         public bool SwitchPressedThisFrame { get; private set; }
         public bool ResetPressedThisFrame { get; private set; }
 
@@ -75,12 +77,14 @@ namespace RidersMobile.UI
             MobileActionButton jumpBtn,
             MobileActionButton boostBtn,
             MobileActionButton switchBtn,
-            MobileActionButton resetBtn)
+            MobileActionButton resetBtn,
+            MobileActionButton brakeBtn = null)
         {
             UnsubscribeButtonEvents();
             moveJoystick = joystick;
             jumpTrickButton = jumpBtn;
             boostButton = boostBtn;
+            brakeButton = brakeBtn;
             gearSwitchButton = switchBtn;
             resetButton = resetBtn;
             SubscribeButtonEvents();
@@ -181,6 +185,9 @@ namespace RidersMobile.UI
 
             bool uiBoostHeld = boostButton != null && boostButton.IsHeld;
             BoostHeld = uiBoostHeld || kbBoostHeld;
+
+            bool uiBrakeHeld = brakeButton != null && brakeButton.IsHeld;
+            BrakeHeld = uiBrakeHeld || (kb != null && (kb.sKey.isPressed || kb.downArrowKey.isPressed));
 
             bool uiSwitchDown = gearSwitchButton != null && gearSwitchButton.IsPressedThisFrame;
             SwitchPressedThisFrame = uiSwitchDown || kbSwitchDown;

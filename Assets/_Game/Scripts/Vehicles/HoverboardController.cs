@@ -6,17 +6,17 @@ namespace RidersMobile.Vehicles
     public class HoverboardController : ArcadeVehicleBase
     {
         [Header("Hoverboard Drive & Carving")]
-        [SerializeField] private float thrustAccel = 28f;
-        [SerializeField] private float coastDownhillAssist = 8f;
-        [SerializeField] private float brakeDecel = 18f;
-        [SerializeField] private float lateralGrip = 3.0f;
-        [SerializeField] private float steerYawRateDeg = 122f;
-        [SerializeField] private float jumpVelocityChange = 10.2f;
+        [SerializeField] private float thrustAccel = 11.5f;
+        [SerializeField] private float coastDownhillAssist = 2.2f;
+        [SerializeField] private float brakeDecel = 14.0f;
+        [SerializeField] private float lateralGrip = 3.2f;
+        [SerializeField] private float steerYawRateDeg = 94f;
+        [SerializeField] private float jumpVelocityChange = 7.4f;
 
         [Header("Gliding & Air Boost")]
-        [SerializeField] private float glideLiftFactor = 0.38f;
-        [SerializeField] private float airBoostAccel = 30f;
-        [SerializeField] private float airBoostUpwardAccel = 6.5f;
+        [SerializeField] private float glideLiftFactor = 0.32f;
+        [SerializeField] private float airBoostAccel = 12.5f;
+        [SerializeField] private float airBoostUpwardAccel = 3.6f;
 
         [Header("Hoverboard Visual References")]
         [SerializeField] private Transform boardVisualRoot;
@@ -52,8 +52,8 @@ namespace RidersMobile.Vehicles
             maxForcePerRay = 3200f;
             uprightTorque = 560f;
             uprightDamping = 78f;
-            maxSpeed = 52f;
-            boostMaxSpeed = 68f;
+            maxSpeed = 22.5f;
+            boostMaxSpeed = 28.5f;
         }
 
         public void SetVisualReferences(Transform boardRoot, Transform leftThruster, Transform rightThruster)

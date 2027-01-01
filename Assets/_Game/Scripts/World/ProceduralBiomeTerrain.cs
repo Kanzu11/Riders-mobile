@@ -10,11 +10,11 @@ namespace RidersMobile.World
     public static class ProceduralBiomeTerrain
     {
         public const string TerrainMeshesDir = "Assets/_Game/Models/ProceduralTerrain";
-        public const float HalfWidth = 88f;
-        public const int XSegments = 80;
+        // Wide 600m all-directions open-world mountain expanse (rideable North/South/East/West)
+        public const float HalfWidth = 300f;
+        public const int XSegments = 108;
         public const int ZSegments = 96;
 
-        // Shared exact world-Z boundaries guarantee 100% seamless stitching between additive chunks
         public static readonly float[] ChunkZBoundaries = { -18f, 178f, 374f, 570f, 780f };
 
         public const float Cliff1LipZ = 194f;
@@ -50,17 +50,17 @@ namespace RidersMobile.World
                     return new SpineProfile
                     {
                         summitY = 180f,
-                        summitSlopeTan = Mathf.Tan(10f * Mathf.Deg2Rad),
-                        upperSlopeTan = Mathf.Tan(27.5f * Mathf.Deg2Rad),
-                        midSlopeTan = Mathf.Tan(28.5f * Mathf.Deg2Rad),
-                        flowSlopeTan = Mathf.Tan(24.0f * Mathf.Deg2Rad),
-                        runoutSlopeTan = Mathf.Tan(15.0f * Mathf.Deg2Rad),
-                        finishSlopeTan = Mathf.Tan(2.2f * Mathf.Deg2Rad),
-                        cliff1Drop = 25f,
-                        cliff2Drop = 28f,
-                        fbmAmp = 10.5f,
-                        ridgedAmp = 54f,
-                        noiseFreq = 0.022f,
+                        summitSlopeTan = Mathf.Tan(8f * Mathf.Deg2Rad),
+                        upperSlopeTan = Mathf.Tan(20.5f * Mathf.Deg2Rad),
+                        midSlopeTan = Mathf.Tan(21.5f * Mathf.Deg2Rad),
+                        flowSlopeTan = Mathf.Tan(18.0f * Mathf.Deg2Rad),
+                        runoutSlopeTan = Mathf.Tan(12.5f * Mathf.Deg2Rad),
+                        finishSlopeTan = Mathf.Tan(3.0f * Mathf.Deg2Rad),
+                        cliff1Drop = 17f,
+                        cliff2Drop = 20f,
+                        fbmAmp = 14f,
+                        ridgedAmp = 16f,
+                        noiseFreq = 0.0052f,
                         seedX = 113.7f,
                         seedZ = 281.3f,
                         terracedCanyon = true
@@ -69,17 +69,17 @@ namespace RidersMobile.World
                     return new SpineProfile
                     {
                         summitY = 180f,
-                        summitSlopeTan = Mathf.Tan(9.5f * Mathf.Deg2Rad),
-                        upperSlopeTan = Mathf.Tan(23.5f * Mathf.Deg2Rad),
-                        midSlopeTan = Mathf.Tan(25.0f * Mathf.Deg2Rad),
-                        flowSlopeTan = Mathf.Tan(21.0f * Mathf.Deg2Rad),
-                        runoutSlopeTan = Mathf.Tan(13.5f * Mathf.Deg2Rad),
-                        finishSlopeTan = Mathf.Tan(2.0f * Mathf.Deg2Rad),
-                        cliff1Drop = 21f,
-                        cliff2Drop = 23f,
-                        fbmAmp = 13.5f,
-                        ridgedAmp = 38f,
-                        noiseFreq = 0.020f,
+                        summitSlopeTan = Mathf.Tan(7.5f * Mathf.Deg2Rad),
+                        upperSlopeTan = Mathf.Tan(18.5f * Mathf.Deg2Rad),
+                        midSlopeTan = Mathf.Tan(19.5f * Mathf.Deg2Rad),
+                        flowSlopeTan = Mathf.Tan(16.5f * Mathf.Deg2Rad),
+                        runoutSlopeTan = Mathf.Tan(11.5f * Mathf.Deg2Rad),
+                        finishSlopeTan = Mathf.Tan(2.8f * Mathf.Deg2Rad),
+                        cliff1Drop = 14f,
+                        cliff2Drop = 16f,
+                        fbmAmp = 16f,
+                        ridgedAmp = 11f,
+                        noiseFreq = 0.0048f,
                         seedX = 347.9f,
                         seedZ = 97.4f,
                         terracedCanyon = false
@@ -88,17 +88,17 @@ namespace RidersMobile.World
                     return new SpineProfile
                     {
                         summitY = 180f,
-                        summitSlopeTan = Mathf.Tan(10f * Mathf.Deg2Rad),
-                        upperSlopeTan = Mathf.Tan(25.5f * Mathf.Deg2Rad),
-                        midSlopeTan = Mathf.Tan(27.0f * Mathf.Deg2Rad),
-                        flowSlopeTan = Mathf.Tan(22.5f * Mathf.Deg2Rad),
-                        runoutSlopeTan = Mathf.Tan(14.0f * Mathf.Deg2Rad),
-                        finishSlopeTan = Mathf.Tan(2.0f * Mathf.Deg2Rad),
-                        cliff1Drop = 23f,
-                        cliff2Drop = 26f,
-                        fbmAmp = 11.5f,
-                        ridgedAmp = 48f,
-                        noiseFreq = 0.024f,
+                        summitSlopeTan = Mathf.Tan(8f * Mathf.Deg2Rad),
+                        upperSlopeTan = Mathf.Tan(19.5f * Mathf.Deg2Rad),
+                        midSlopeTan = Mathf.Tan(21.0f * Mathf.Deg2Rad),
+                        flowSlopeTan = Mathf.Tan(17.5f * Mathf.Deg2Rad),
+                        runoutSlopeTan = Mathf.Tan(12.0f * Mathf.Deg2Rad),
+                        finishSlopeTan = Mathf.Tan(3.0f * Mathf.Deg2Rad),
+                        cliff1Drop = 16f,
+                        cliff2Drop = 18f,
+                        fbmAmp = 15f,
+                        ridgedAmp = 14f,
+                        noiseFreq = 0.0055f,
                         seedX = 19.3f,
                         seedZ = 47.8f,
                         terracedCanyon = false
@@ -116,23 +116,20 @@ namespace RidersMobile.World
         public static float EvaluateCorridorCenterX(MapId biome, float worldZ)
         {
             float phase = biome == MapId.RedCanyon ? 1.15f : (biome == MapId.PineValley ? -0.9f : 0f);
-
-            // Keep summit, both cliff jump approaches/landings, and finish bowl cleanly centered at X=0
             float env1 = SmoothWindow(worldZ, 26f, 48f, 148f, 174f);
             float env2 = SmoothWindow(worldZ, 232f, 255f, 344f, 370f);
             float env3 = SmoothWindow(worldZ, 430f, 452f, 540f, 565f);
             float env4 = SmoothWindow(worldZ, 582f, 600f, 650f, 672f);
 
-            float wave = Mathf.Sin(worldZ * 0.032f + phase) * 8.5f * env1
-                       + Mathf.Sin(worldZ * 0.028f + phase + 1.8f) * 9.0f * env2
-                       + Mathf.Sin(worldZ * 0.030f + phase + 3.2f) * 8.5f * env3
-                       + Mathf.Sin(worldZ * 0.038f + phase + 0.7f) * 6.0f * env4;
+            float wave = Mathf.Sin(worldZ * 0.024f + phase) * 10f * env1
+                       + Mathf.Sin(worldZ * 0.022f + phase + 1.8f) * 11f * env2
+                       + Mathf.Sin(worldZ * 0.023f + phase + 3.2f) * 10f * env3
+                       + Mathf.Sin(worldZ * 0.030f + phase + 0.7f) * 7f * env4;
 
-            // Continuous S-curves in infinite descent beyond z = 780m
             if (worldZ > 780f)
             {
                 float endlessBlend = SmoothStep(780f, 825f, worldZ);
-                wave += Mathf.Sin((worldZ - 780f) * 0.026f + phase) * 10.5f * endlessBlend;
+                wave += Mathf.Sin((worldZ - 780f) * 0.020f + phase) * 14f * endlessBlend;
             }
             return wave;
         }
@@ -142,84 +139,72 @@ namespace RidersMobile.World
             SpineProfile p = GetProfile(biome);
 
             float z0 = -18f;
-            float z1 = 14f;     // End of summit pad
-            float z2 = 178f;    // End of upper carving slope / approach to Cliff 1
-            float z3 = Cliff1LipZ;  // Kicker 1 lip
-            float z4 = Cliff1LandZ; // Mid landing start
-            float z5 = 374f;    // End of mid slope / approach to Cliff 2
-            float z6 = Cliff2LipZ;  // Kicker 2 lip
-            float z7 = Cliff2LandZ; // Flow landing start
-            float z8 = 570f;    // End of flow slope
-            float z9 = FinishBowlStartZ; // Finish valley bowl start
+            float z1 = 14f;
+            float z2 = 178f;
+            float z3 = Cliff1LipZ;
+            float z4 = Cliff1LandZ;
+            float z5 = 374f;
+            float z6 = Cliff2LipZ;
+            float z7 = Cliff2LandZ;
+            float z8 = 570f;
+            float z9 = FinishBowlStartZ;
 
             float y = p.summitY;
 
-            // 1. Summit pad
             float dz = Mathf.Clamp(worldZ, z0, z1) - z0;
             y -= dz * p.summitSlopeTan;
             if (worldZ <= z1) return y;
 
-            // 2. Upper downhill slope with gentle smooth entry transition
             dz = Mathf.Clamp(worldZ, z1, z2) - z1;
-            float segUpperLen = z2 - z1;
-            float uUpper = Mathf.Clamp01(dz / segUpperLen);
-            y -= dz * p.upperSlopeTan - Mathf.Sin(uUpper * Mathf.PI) * 1.6f;
+            float uUpper = Mathf.Clamp01(dz / (z2 - z1));
+            y -= dz * p.upperSlopeTan - Mathf.Sin(uUpper * Mathf.PI) * 1.4f;
             if (worldZ <= z2) return y;
 
-            // 3. Kicker #1 subtle takeoff ramp (flattens & lifts smoothly before lip)
+            // Smooth carved ski-jump takeoff lip #1
             float uLip1 = Mathf.Clamp01((worldZ - z2) / (z3 - z2));
-            y += SmoothStep01(uLip1) * 3.1f - uLip1 * 0.6f;
+            y += SmoothStep01(uLip1) * 2.2f - uLip1 * 0.45f;
             if (worldZ <= z3) return y;
 
-            // 4. Sheer cliff drop #1
             float uDrop1 = Mathf.Clamp01((worldZ - z3) / (z4 - z3));
-            y -= SmoothStep01(Mathf.Pow(uDrop1, 0.85f)) * p.cliff1Drop;
+            y -= SmoothStep01(uDrop1) * p.cliff1Drop;
             if (worldZ <= z4) return y;
 
-            // 5. Mid-mountain carving slope
             dz = Mathf.Clamp(worldZ, z4, z5) - z4;
             float uMid = Mathf.Clamp01(dz / (z5 - z4));
-            y -= dz * p.midSlopeTan - Mathf.Sin(uMid * Mathf.PI) * 1.8f;
+            y -= dz * p.midSlopeTan - Mathf.Sin(uMid * Mathf.PI) * 1.5f;
             if (worldZ <= z5) return y;
 
-            // 6. Mega Kicker #2 takeoff ramp
+            // Smooth carved ski-jump takeoff lip #2
             float uLip2 = Mathf.Clamp01((worldZ - z5) / (z6 - z5));
-            y += SmoothStep01(uLip2) * 3.8f - uLip2 * 0.7f;
+            y += SmoothStep01(uLip2) * 2.8f - uLip2 * 0.55f;
             if (worldZ <= z6) return y;
 
-            // 7. Sheer cliff drop #2
             float uDrop2 = Mathf.Clamp01((worldZ - z6) / (z7 - z6));
-            y -= SmoothStep01(Mathf.Pow(uDrop2, 0.85f)) * p.cliff2Drop;
+            y -= SmoothStep01(uDrop2) * p.cliff2Drop;
             if (worldZ <= z7) return y;
 
-            // 8. Flow slope
             dz = Mathf.Clamp(worldZ, z7, z8) - z7;
             float uFlow = Mathf.Clamp01(dz / (z8 - z7));
-            y -= dz * p.flowSlopeTan - Mathf.Sin(uFlow * Mathf.PI) * 1.4f;
+            y -= dz * p.flowSlopeTan - Mathf.Sin(uFlow * Mathf.PI) * 1.2f;
             if (worldZ <= z8) return y;
 
-            // 9. Sweeping runout
             dz = Mathf.Clamp(worldZ, z8, z9) - z8;
             y -= dz * p.runoutSlopeTan;
             if (worldZ <= z9) return y;
 
-            // 10. Finish valley bowl (780m marks end of Time-Trial course, then endless stages begin seamlessly)
             float bowlDz = Mathf.Clamp(worldZ, z9, 780f) - z9;
             y -= bowlDz * p.finishSlopeTan;
             if (worldZ <= 780f) return y;
 
-            // 11. Continuous endless downhill mountain stages beyond z = 780m
+            // Seamless infinite rolling mountain descent beyond z = 780m
             float eZ = worldZ - 780f;
             float baseEndlessTan = Mathf.Lerp(p.finishSlopeTan, p.flowSlopeTan, SmoothStep(0f, 65f, eZ));
             const float cycleLen = 392f;
             int fullCycles = Mathf.FloorToInt(eZ / cycleLen);
             float localZ = eZ - fullCycles * cycleLen;
+            float avgCycleDrop = 170f * p.upperSlopeTan + p.cliff1Drop * 0.85f + 196f * p.flowSlopeTan;
+            y -= fullCycles * avgCycleDrop;
 
-            // Average drop per full 392m cycle keeps elevation C0 continuous across stage boundaries
-            float avgCycleSlopeDrop = 165f * p.upperSlopeTan + p.cliff1Drop * 0.85f + 165f * p.flowSlopeTan;
-            y -= fullCycles * avgCycleSlopeDrop;
-
-            // Stage profile inside [0..392): slope -> kicker drop -> flow runout
             if (localZ < 170f)
             {
                 float u = localZ / 170f;
@@ -228,15 +213,13 @@ namespace RidersMobile.World
             else if (localZ < 196f)
             {
                 y -= 170f * (baseEndlessTan * 0.35f + p.upperSlopeTan * 0.65f);
-                float u = (localZ - 170f) / 26f;
-                y -= SmoothStep01(u) * (p.cliff1Drop * 0.85f);
+                y -= SmoothStep01((localZ - 170f) / 26f) * (p.cliff1Drop * 0.85f);
             }
             else
             {
                 y -= 170f * (baseEndlessTan * 0.35f + p.upperSlopeTan * 0.65f) + p.cliff1Drop * 0.85f;
                 float remZ = localZ - 196f;
-                float remU = remZ / 196f;
-                y -= remZ * p.flowSlopeTan - Mathf.Sin(remU * Mathf.PI) * 1.5f;
+                y -= remZ * p.flowSlopeTan - Mathf.Sin((remZ / 196f) * Mathf.PI) * 1.4f;
             }
             return y;
         }
@@ -246,52 +229,47 @@ namespace RidersMobile.World
             SpineProfile p = GetProfile(biome);
             float baseY = EvaluateSpineElevation(biome, worldZ);
 
-            float cx = EvaluateCorridorCenterX(biome, worldZ);
-            float d = Mathf.Abs(worldX - cx);
+            // 3 branching trail lines across the wide open mountain (Center, West Bowl, East Ridge)
+            float cxCenter = EvaluateCorridorCenterX(biome, worldZ);
+            float cxWest = -85f + Mathf.Sin(worldZ * 0.011f + 0.7f) * 24f;
+            float cxEast = 90f + Mathf.Sin(worldZ * 0.012f - 0.5f) * 24f;
 
-            // Widen corridor cleanly inside the finish valley bowl
-            float bowlExpand = SmoothStep(FinishBowlStartZ - 35f, FinishBowlStartZ + 55f, worldZ) * 28f;
-            float flatHalfWidth = 10.5f + bowlExpand;
-            float bankOuter = 26f + bowlExpand;
+            float dCenter = Mathf.Abs(worldX - cxCenter);
+            float dWest = Mathf.Abs(worldX - cxWest);
+            float dEast = Mathf.Abs(worldX - cxEast);
+            float dNearestTrail = Mathf.Min(dCenter, Mathf.Min(dWest, dEast));
 
-            float corridorMask = SmoothStep(flatHalfWidth, bankOuter, d);
+            float trailClearMask = SmoothStep(16f, 44f, dNearestTrail);
 
-            // Subtle banked berm wall on corridor flanks for high-speed flow
-            float bermBell = Mathf.Exp(-Mathf.Pow((d - (flatHalfWidth + 6.5f)) / 5.5f, 2f));
-            float cliffSuppression = 1f - Mathf.Max(
-                SmoothWindow(worldZ, Cliff1LipZ - 6f, Cliff1LipZ, Cliff1LandZ, Cliff1LandZ + 8f),
-                SmoothWindow(worldZ, Cliff2LipZ - 6f, Cliff2LipZ, Cliff2LandZ, Cliff2LandZ + 8f));
-            float bankY = bermBell * 2.1f * cliffSuppression * (1f - bowlExpand / 40f);
+            // Smooth, sweeping multi-octave rolling terrain (ZERO jagged spikes!)
+            float fbm = FbmPerlin(worldX * p.noiseFreq + p.seedX, worldZ * p.noiseFreq + p.seedZ, 4);
+            float roundedRidge = SmoothRidged(worldX * p.noiseFreq * 0.9f + p.seedX + 51.2f, worldZ * p.noiseFreq * 0.9f + p.seedZ + 17.6f, 3);
 
-            // Subtle rollers inside the riding trail (suppressed at cliff lips & spawn)
-            float rollerMask = (1f - corridorMask) * cliffSuppression
-                             * SmoothWindow(worldZ, 18f, 38f, FinishBowlStartZ - 20f, FinishBowlStartZ);
-            float roller = Mathf.Sin(worldZ * 0.11f + p.seedZ) * 0.35f * rollerMask;
-
-            // 5-octave fBm Perlin noise
-            float fbm = FbmPerlin(worldX * p.noiseFreq + p.seedX, worldZ * p.noiseFreq + p.seedZ, 5);
-            // 4-octave Ridged Multifractal noise for sharp peaks & canyon walls
-            float ridged = RidgedMultifractal(worldX * p.noiseFreq * 0.85f + p.seedX + 51.2f, worldZ * p.noiseFreq * 0.85f + p.seedZ + 17.6f, 4);
-
-            // Extra canyon mesa stepping for Red Canyon
-            float cliffHeight = fbm * p.fbmAmp + ridged * p.ridgedAmp;
+            float macroHills = (fbm - 0.5f) * 2.0f * p.fbmAmp + roundedRidge * p.ridgedAmp;
             if (p.terracedCanyon)
             {
-                float step = 8.5f;
-                float terraced = Mathf.Floor(cliffHeight / step) * step
-                               + SmoothStep01(Mathf.Repeat(cliffHeight, step) / step) * step;
-                cliffHeight = Mathf.Lerp(cliffHeight, terraced, 0.58f);
+                // Soft rounded sandstone benches instead of harsh vertical walls
+                float step = 9.0f;
+                float terraced = Mathf.Floor(macroHills / step) * step + SmoothStep01(Mathf.Repeat(macroHills, step) / step) * step;
+                macroHills = Mathf.Lerp(macroHills, terraced, 0.35f);
             }
 
-            // Mountain flank ramps dramatically taller toward the outer edges
-            float flankBoost = Mathf.Pow(SmoothStep(flatHalfWidth + 4f, HalfWidth, d), 1.35f);
-            float mountainY = cliffHeight * (0.28f * corridorMask + 0.82f * flankBoost);
+            // Gentle outer bowl containment only near the far +/-250m..300m edges
+            float edgeRise = Mathf.Pow(SmoothStep(210f, HalfWidth, Mathf.Abs(worldX)), 1.6f) * 26f;
 
-            // Tiny cross-slope concave dish along the trail for self-centering feel
-            float dish = Mathf.Clamp01(d / flatHalfWidth);
-            float dishY = dish * dish * 0.45f * cliffSuppression;
+            // Keep summit spawn & cliff lips smooth across a wide 38m takeoff zone
+            float smoothZone = Mathf.Max(
+                SmoothWindow(worldZ, -20f, -18f, 12f, 34f),
+                Mathf.Max(
+                    SmoothWindow(worldZ, Cliff1LipZ - 26f, Cliff1LipZ - 10f, Cliff1LandZ, Cliff1LandZ + 16f),
+                    SmoothWindow(worldZ, Cliff2LipZ - 26f, Cliff2LipZ - 10f, Cliff2LandZ, Cliff2LandZ + 16f)));
+            float openHeight = macroHills * Mathf.Lerp(0.18f, 1.0f, trailClearMask) * (1f - 0.72f * smoothZone * (1f - SmoothStep(18f, 45f, dCenter)));
 
-            return baseY + bankY + dishY + roller + mountainY;
+            // Mold smooth curved visual ski-jump takeoff mounds directly into the terrain mesh at Cliff 1 & Cliff 2!
+            float lipBump1 = Mathf.Exp(-Mathf.Pow((worldZ - (Cliff1LipZ - 1.5f)) / 10f, 2f)) * (1f - SmoothStep(14f, 30f, Mathf.Abs(worldX))) * 1.45f;
+            float lipBump2 = Mathf.Exp(-Mathf.Pow((worldZ - (Cliff2LipZ - 1.5f)) / 11f, 2f)) * (1f - SmoothStep(16f, 34f, Mathf.Abs(worldX))) * 1.75f;
+
+            return baseY + openHeight + edgeRise + lipBump1 + lipBump2;
         }
 
         public static void EvaluatePoint(MapId biome, float worldX, float worldZ, out Vector3 position, out Vector3 normal)
@@ -303,7 +281,7 @@ namespace RidersMobile.World
 
         public static Vector3 EvaluateNormal(MapId biome, float worldX, float worldZ)
         {
-            const float eps = 0.65f;
+            const float eps = 1.25f;
             float hL = EvaluateHeight(biome, worldX - eps, worldZ);
             float hR = EvaluateHeight(biome, worldX + eps, worldZ);
             float hD = EvaluateHeight(biome, worldX, worldZ - eps);
@@ -315,22 +293,15 @@ namespace RidersMobile.World
         {
             float sum = 0f;
             const int samples = 8;
-            const float rInner = 2.8f;
-            const float rOuter = 6.5f;
-
             for (int i = 0; i < samples; i++)
             {
                 float ang = i * (Mathf.PI * 2f / samples);
-                float dx = Mathf.Cos(ang);
-                float dz = Mathf.Sin(ang);
-                float r = (i % 2 == 0) ? rInner : rOuter;
-                sum += EvaluateHeight(biome, worldX + dx * r, worldZ + dz * r);
+                float r = (i % 2 == 0) ? 5.0f : 11.0f;
+                sum += EvaluateHeight(biome, worldX + Mathf.Cos(ang) * r, worldZ + Mathf.Sin(ang) * r);
             }
-
             float avg = sum / samples;
             float concavity = Mathf.Max(0f, avg - centerH);
-            float ao = 1f - concavity * 0.19f - slope * 0.16f;
-            return Mathf.Clamp(ao, 0.28f, 1.0f);
+            return Mathf.Clamp(1f - concavity * 0.14f - slope * 0.12f, 0.36f, 1.0f);
         }
 
         public static Mesh BuildChunkMesh(MapId biome, int chunkIndex)
@@ -350,8 +321,9 @@ namespace RidersMobile.World
             {
                 float tz = iz / (float)ZSegments;
                 float worldZ = Mathf.Lerp(zStart, zEnd, tz);
-                float cx = EvaluateCorridorCenterX(biome, worldZ);
-                float bowlExpand = SmoothStep(FinishBowlStartZ - 35f, FinishBowlStartZ + 55f, worldZ) * 28f;
+                float cxCenter = EvaluateCorridorCenterX(biome, worldZ);
+                float cxWest = -85f + Mathf.Sin(worldZ * 0.011f + 0.7f) * 24f;
+                float cxEast = 90f + Mathf.Sin(worldZ * 0.012f - 0.5f) * 24f;
 
                 for (int ix = 0; ix < vertsX; ix++)
                 {
@@ -363,16 +335,16 @@ namespace RidersMobile.World
                     float slope = 1f - Mathf.Clamp01(n.y);
                     float ao = EvaluateCreviceAO(biome, worldX, worldZ, h, slope);
 
-                    float d = Mathf.Abs(worldX - cx);
-                    float cliffG = SmoothStep(0.18f, 0.44f, slope);
-                    float trailB = (1f - SmoothStep(5.5f + bowlExpand * 0.35f, 12.5f + bowlExpand * 0.6f, d)) * (1f - cliffG);
+                    float dNearest = Mathf.Min(Mathf.Abs(worldX - cxCenter), Mathf.Min(Mathf.Abs(worldX - cxWest), Mathf.Abs(worldX - cxEast)));
+                    float cliffG = SmoothStep(0.24f, 0.52f, slope);
+                    float trailB = (1f - SmoothStep(7f, 16f, dNearest)) * (1f - cliffG);
                     float primaryR = Mathf.Max(0f, 1f - cliffG - trailB);
                     float sum = Mathf.Max(0.0001f, primaryR + cliffG + trailB);
 
                     int idx = iz * vertsX + ix;
                     vertices[idx] = new Vector3(worldX, h, worldZ);
                     normals[idx] = n;
-                    uvs[idx] = new Vector2(worldX * 0.085f, worldZ * 0.085f);
+                    uvs[idx] = new Vector2(worldX * 0.06f, worldZ * 0.06f);
                     colors[idx] = new Color(primaryR / sum, cliffG / sum, trailB / sum, ao);
                 }
             }
@@ -387,12 +359,9 @@ namespace RidersMobile.World
                     int v10 = v00 + 1;
                     int v01 = v00 + vertsX;
                     int v11 = v01 + 1;
-
-                    // Front-facing upward normals (+Y) in Unity LH coordinate system
                     triangles[t++] = v00;
                     triangles[t++] = v01;
                     triangles[t++] = v10;
-
                     triangles[t++] = v10;
                     triangles[t++] = v01;
                     triangles[t++] = v11;
@@ -422,10 +391,7 @@ namespace RidersMobile.World
             Material terrainMaterial,
             PhysicsMaterial physicsMaterial)
         {
-            if (!Directory.Exists(TerrainMeshesDir))
-            {
-                Directory.CreateDirectory(TerrainMeshesDir);
-            }
+            if (!Directory.Exists(TerrainMeshesDir)) Directory.CreateDirectory(TerrainMeshesDir);
 
             string meshPath = $"{TerrainMeshesDir}/{biomePrefix}_Chunk{chunkIndex}_Mesh.asset";
             Mesh mesh = BuildChunkMesh(biome, chunkIndex);
@@ -463,43 +429,37 @@ namespace RidersMobile.World
         }
 #endif
 
-        // --- Continuous World-Space Noise Helpers ---
         private static float FbmPerlin(float x, float z, int octaves)
         {
             float sum = 0f;
             float amp = 0.5f;
             float freq = 1f;
             float norm = 0f;
-
             for (int i = 0; i < octaves; i++)
             {
                 sum += Mathf.PerlinNoise(x * freq, z * freq) * amp;
                 norm += amp;
-                freq *= 2.02f;
-                amp *= 0.5f;
+                freq *= 1.95f;
+                amp *= 0.48f;
             }
             return norm > 0f ? sum / norm : 0f;
         }
 
-        private static float RidgedMultifractal(float x, float z, int octaves)
+        private static float SmoothRidged(float x, float z, int octaves)
         {
+            // Smooth rounded ridge transfer (sqrt instead of sharp abs cusp) eliminates spiky unrideable peaks
             float sum = 0f;
             float amp = 0.5f;
             float freq = 1f;
-            float weight = 1f;
             float norm = 0f;
-
             for (int i = 0; i < octaves; i++)
             {
-                float n = Mathf.PerlinNoise(x * freq + i * 19.1f, z * freq + i * 37.3f);
-                float signal = 1f - Mathf.Abs(n * 2f - 1f);
-                signal *= signal;
-                signal *= weight;
-                weight = Mathf.Clamp01(signal * 1.8f);
-                sum += signal * amp;
+                float n = Mathf.PerlinNoise(x * freq + i * 19.1f, z * freq + i * 37.3f) * 2f - 1f;
+                float smoothPeak = 1f - Mathf.Sqrt(n * n + 0.08f);
+                sum += Mathf.Clamp01(smoothPeak) * amp;
                 norm += amp;
-                freq *= 2.07f;
-                amp *= 0.5f;
+                freq *= 1.92f;
+                amp *= 0.45f;
             }
             return norm > 0f ? sum / norm : 0f;
         }

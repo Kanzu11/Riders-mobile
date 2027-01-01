@@ -157,8 +157,8 @@ namespace RidersMobile.Editor
         {
             PlayerSettings.companyName = "KanzuStudios";
             PlayerSettings.productName = "Riders Mobile";
-            PlayerSettings.bundleVersion = "0.6.0";
-            PlayerSettings.Android.bundleVersionCode = 7;
+            PlayerSettings.bundleVersion = "0.7.0";
+            PlayerSettings.Android.bundleVersionCode = 8;
 
             // Landscape auto-rotation (both left & right landscape, never portrait)
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
@@ -609,8 +609,8 @@ namespace RidersMobile.Editor
 
             Rigidbody rb = rig.AddComponent<Rigidbody>();
             rb.mass = 75f;
-            rb.linearDamping = 0.04f;
-            rb.angularDamping = 1.5f;
+            rb.linearDamping = 0.14f;
+            rb.angularDamping = 1.8f;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rb.centerOfMass = new Vector3(0f, 0.55f, 0f);

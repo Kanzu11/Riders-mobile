@@ -79,7 +79,7 @@ jobs:
           buildName: RidersMobile
           androidTargetSdkVersion: AndroidApiLevel34
           versioning: Custom
-          version: 0.6.0
+          version: 0.7.0
           androidVersionCode: ${{ github.run_number }}
           androidKeystoreName: riders.keystore
           androidKeystoreBase64: ${{ steps.keystore.outputs.keystore_base64 }}

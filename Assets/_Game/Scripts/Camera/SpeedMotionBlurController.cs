@@ -15,8 +15,8 @@ namespace RidersMobile.CameraFX
         [SerializeField] private Volume postProcessVolume;
 
         [Header("Speed Thresholds (m/s)")]
-        [SerializeField] private float blurStartSpeed = 18f;
-        [SerializeField] private float blurFullSpeed = 58f;
+        [SerializeField] private float blurStartSpeed = 12.5f;
+        [SerializeField] private float blurFullSpeed = 26f;
 
         [Header("URP Volume Motion Blur")]
         [SerializeField] private float maxVolumeIntensityHigh = 0.55f;

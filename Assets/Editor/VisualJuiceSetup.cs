@@ -38,6 +38,8 @@ namespace RidersMobile.Editor
             public Material planarSlickrockMat;
             public Material planarShowroomMat;
             public Sprite bevelButtonSprite;
+            public Sprite joystickRingSprite;
+            public Sprite circleButtonSprite;
             public Sprite sunHaloSprite;
             public VolumeProfile volumeProfile;
             public AssetSwapPalette palette;
@@ -86,6 +88,8 @@ namespace RidersMobile.Editor
                 assets.snowNormal, bumpScale: 0.05f, smoothness: 0.97f, minRefl: 0.26f, distortion: 0.008f, edgeSoft: 0.08f);
 
             assets.bevelButtonSprite = EnsureBevelButtonSprite($"{MaterialsDir}/UI_BevelButton.png");
+            assets.joystickRingSprite = EnsureJoystickRingSprite($"{MaterialsDir}/UI_JoystickRing.png");
+            assets.circleButtonSprite = EnsureCircleButtonSprite($"{MaterialsDir}/UI_CircleActionBtn.png");
             assets.sunHaloSprite = EnsureSunHaloSprite($"{MaterialsDir}/UI_SunHaloShafts.png");
 
             assets.volumeProfile = EnsureMobileVolumeProfile();
@@ -925,6 +929,87 @@ namespace RidersMobile.Editor
                 imp.textureType = TextureImporterType.Sprite;
                 imp.spriteImportMode = SpriteImportMode.Single;
                 imp.spriteBorder = new Vector4(18, 18, 18, 18);
+                imp.mipmapEnabled = false;
+                imp.alphaIsTransparency = true;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        private static Sprite EnsureJoystickRingSprite(string path)
+        {
+            const int size = 256;
+            if (!File.Exists(path))
+            {
+                Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                Color[] px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    float ny = (y / (float)(size - 1)) * 2f - 1f;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float nx = (x / (float)(size - 1)) * 2f - 1f;
+                        float r = Mathf.Sqrt(nx * nx + ny * ny);
+                        float fill = r < 0.94f ? 0.34f : 0f;
+                        float rim = Mathf.Clamp01(1f - Mathf.Abs(r - 0.92f) / 0.045f) * 0.85f;
+                        float inner = Mathf.Clamp01(1f - Mathf.Abs(r - 0.38f) / 0.025f) * 0.25f;
+                        float tick = ((Mathf.Abs(nx) < 0.03f && r > 0.72f && r < 0.86f) ||
+                                      (Mathf.Abs(ny) < 0.03f && r > 0.72f && r < 0.86f)) ? 0.55f : 0f;
+                        float a = Mathf.Clamp01(fill + rim + inner + tick);
+                        Color col = (rim > 0.1f || tick > 0.1f) ? new Color(0.88f, 0.95f, 1f, a) : new Color(0.06f, 0.10f, 0.16f, a);
+                        px[y * size + x] = col;
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+            TextureImporter imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp != null && imp.textureType != TextureImporterType.Sprite)
+            {
+                imp.textureType = TextureImporterType.Sprite;
+                imp.spriteImportMode = SpriteImportMode.Single;
+                imp.mipmapEnabled = false;
+                imp.alphaIsTransparency = true;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        private static Sprite EnsureCircleButtonSprite(string path)
+        {
+            const int size = 256;
+            if (!File.Exists(path))
+            {
+                Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                Color[] px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    float ny = (y / (float)(size - 1)) * 2f - 1f;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float nx = (x / (float)(size - 1)) * 2f - 1f;
+                        float r = Mathf.Sqrt(nx * nx + ny * ny);
+                        float body = Mathf.Clamp01((0.92f - r) / 0.04f);
+                        float rim = Mathf.Clamp01(1f - Mathf.Abs(r - 0.87f) / 0.05f);
+                        float sheen = Mathf.Lerp(0.74f, 1.15f, Mathf.Clamp01((ny + 1f) * 0.5f));
+                        float lum = Mathf.Clamp01(sheen + rim * 0.25f);
+                        px[y * size + x] = new Color(lum, lum, lum, body * 0.92f);
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+            TextureImporter imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp != null && imp.textureType != TextureImporterType.Sprite)
+            {
+                imp.textureType = TextureImporterType.Sprite;
+                imp.spriteImportMode = SpriteImportMode.Single;
                 imp.mipmapEnabled = false;
                 imp.alphaIsTransparency = true;
                 imp.SaveAndReimport();
