@@ -68,6 +68,16 @@ namespace RidersMobile.EditorTools
             }
         }
 
+        private const string GlbFolder = "Assets/_Game/Models/GLB";
+        private const string PlayerRigPath = "Assets/_Game/Prefabs/PlayerRig.prefab";
+        private const string ControllerPath =
+            "Assets/_Game/Models/GLB/RiderAnimator.controller";
+        private static readonly string[] RiderClips =
+        {
+            "Idle", "RidePose", "Pedal",
+            "HoverboardPose", "HoverboardBalance", "SwitchToHoverboard"
+        };
+
         [MenuItem("RidersMobile/Setup GLB Rider, Bike And Hoverboard")]
         public static void Setup()
         {
