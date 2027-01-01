@@ -61,10 +61,10 @@ namespace RidersMobile.Editor
             // Build Greybox Mountain
             Vector3 summitSpawnPos = BuildGreyboxMountain(matSnow, matCliff, matRamp, matSideRail, matGate, matFinish, zeroFriction);
 
-            // Build & save PlayerRig prefab, then instantiate cleanly
+            // Build & save PlayerRig prefab at origin so local offsets are never polluted by spawn pose, then place instance at summit
             GameObject playerRig = BuildPlayerRig(
-                summitSpawnPos,
-                Quaternion.Euler(10f, 0f, 0f),
+                Vector3.zero,
+                Quaternion.identity,
                 matBikeFrame,
                 matBikeTire,
                 matHoverboard,
@@ -79,6 +79,7 @@ namespace RidersMobile.Editor
             {
                 Debug.LogWarning("[PrototypeSceneBuilder] Failed to save PlayerRig prefab; keeping scene instance.");
             }
+            playerRig.transform.SetPositionAndRotation(summitSpawnPos, Quaternion.Euler(10f, 0f, 0f));
 
             // Build Main Camera + ActionCamera
             GearSwitcher gearSwitcher = playerRig.GetComponent<GearSwitcher>();
@@ -156,8 +157,8 @@ namespace RidersMobile.Editor
         {
             PlayerSettings.companyName = "KanzuStudios";
             PlayerSettings.productName = "Riders Mobile";
-            PlayerSettings.bundleVersion = "0.5.0";
-            PlayerSettings.Android.bundleVersionCode = 6;
+            PlayerSettings.bundleVersion = "0.6.0";
+            PlayerSettings.Android.bundleVersionCode = 7;
 
             // Landscape auto-rotation (both left & right landscape, never portrait)
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;

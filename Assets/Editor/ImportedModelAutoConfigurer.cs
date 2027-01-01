@@ -19,11 +19,11 @@ namespace RidersMobile.Editor
         {
             int count = ConfigureAndWireImportedModels();
 
-            PlayerSettings.bundleVersion = "0.5.0";
-            int nextCode = Mathf.Max(6, PlayerSettings.Android.bundleVersionCode + 1);
+            PlayerSettings.bundleVersion = "0.6.0";
+            int nextCode = Mathf.Max(7, PlayerSettings.Android.bundleVersionCode + 1);
             PlayerSettings.Android.bundleVersionCode = nextCode;
 
-            Debug.Log($"[ImportedModelAutoConfigurer] Configured {count} imported model(s). Bumped version to 0.5.0 (versionCode {nextCode}). Rebuilding all open-world scenes...");
+            Debug.Log($"[ImportedModelAutoConfigurer] Configured {count} imported model(s). Bumped version to 0.6.0 (versionCode {nextCode}). Rebuilding all open-world scenes...");
 
             OpenWorldSceneBuilder.BuildMultiMapOpenWorld();
             AssetDatabase.SaveAssets();
@@ -233,7 +233,11 @@ namespace RidersMobile.Editor
 
         private static Material BuildOrUpdateUrpMaterial(string modelPath, string modelName, out bool hasSiblingPbr)
         {
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            string lowerName = modelName.ToLowerInvariant();
+            bool isTreeMat = lowerName.Contains("tree") || lowerName.Contains("pine") || lowerName.Contains("foliage") || lowerName.Contains("leaf");
+            Shader urpLit = isTreeMat
+                ? (Shader.Find("RidersMobile/URP_FoliageSSS") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
+                : (Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
             string matPath = $"{ImportedMaterialsDir}/Mat_{modelName}_URP.mat";
 
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);

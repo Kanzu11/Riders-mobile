@@ -56,7 +56,8 @@ namespace RidersMobile.World
                 assets.iceTrail, new Color(0.84f, 0.94f, 1.00f),
                 uvScale: 0.085f, cliffScale: 0.048f, normalStrength: 1.05f,
                 cliffSlopeThreshold: 0.24f, cliffSlopeSharpness: 5.5f,
-                vertexAOStrength: 0.85f, reflectionStrength: 1.15f);
+                vertexAOStrength: 0.85f, reflectionStrength: 1.15f,
+                sssColor: new Color(0.72f, 0.91f, 1.00f), sssPower: 3.2f, sssScale: 0.75f);
 
             assets.canyonTerrainMat = CreateOrUpdateBiomeTerrainMaterial(
                 "Mat_Terrain_RedCanyon",
@@ -65,7 +66,8 @@ namespace RidersMobile.World
                 assets.sandstone, new Color(0.96f, 0.76f, 0.56f),
                 uvScale: 0.075f, cliffScale: 0.042f, normalStrength: 1.25f,
                 cliffSlopeThreshold: 0.22f, cliffSlopeSharpness: 5.0f,
-                vertexAOStrength: 0.90f, reflectionStrength: 0.55f);
+                vertexAOStrength: 0.90f, reflectionStrength: 0.55f,
+                sssColor: new Color(1.00f, 0.48f, 0.27f), sssPower: 3.8f, sssScale: 0.55f);
 
             assets.pineTerrainMat = CreateOrUpdateBiomeTerrainMaterial(
                 "Mat_Terrain_PineValley",
@@ -74,7 +76,8 @@ namespace RidersMobile.World
                 assets.forestDirt, new Color(0.92f, 0.78f, 0.62f),
                 uvScale: 0.082f, cliffScale: 0.046f, normalStrength: 1.15f,
                 cliffSlopeThreshold: 0.26f, cliffSlopeSharpness: 5.2f,
-                vertexAOStrength: 0.88f, reflectionStrength: 0.60f);
+                vertexAOStrength: 0.88f, reflectionStrength: 0.60f,
+                sssColor: new Color(0.48f, 0.84f, 0.27f), sssPower: 3.6f, sssScale: 0.42f);
 
             assets.contactShadowMat = CreateOrUpdateContactShadowMaterial(assets.contactShadowTex);
 
@@ -372,13 +375,15 @@ namespace RidersMobile.World
             PBRTextureSet trail, Color trailTint,
             float uvScale, float cliffScale, float normalStrength,
             float cliffSlopeThreshold, float cliffSlopeSharpness,
-            float vertexAOStrength, float reflectionStrength)
+            float vertexAOStrength, float reflectionStrength,
+            Color sssColor, float sssPower, float sssScale)
         {
             string path = $"{MaterialsDir}/{matName}.mat";
-            Shader shader = Shader.Find("RidersMobile/BiomeTriplanarLit");
+            Shader shader = Shader.Find("RidersMobile/URP_BiomeTerrainPBR")
+                         ?? Shader.Find("RidersMobile/BiomeTriplanarLit");
             if (shader == null)
             {
-                Debug.LogWarning($"[ProceduralPBRTextureGenerator] Shader 'RidersMobile/BiomeTriplanarLit' not found, falling back to URP/Lit for {matName}.");
+                Debug.LogWarning($"[ProceduralPBRTextureGenerator] Shader 'RidersMobile/URP_BiomeTerrainPBR' not found, falling back to URP/Lit for {matName}.");
                 shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             }
 
@@ -412,6 +417,12 @@ namespace RidersMobile.World
             if (mat.HasProperty("_CliffSlopeSharpness")) mat.SetFloat("_CliffSlopeSharpness", cliffSlopeSharpness);
             if (mat.HasProperty("_VertexAOStrength")) mat.SetFloat("_VertexAOStrength", vertexAOStrength);
             if (mat.HasProperty("_ReflectionStrength")) mat.SetFloat("_ReflectionStrength", reflectionStrength);
+
+            // Fast Mobile Subsurface Scattering properties
+            if (mat.HasProperty("_SSSColor")) mat.SetColor("_SSSColor", sssColor);
+            if (mat.HasProperty("_SSSDistortion")) mat.SetFloat("_SSSDistortion", 0.42f);
+            if (mat.HasProperty("_SSSPower")) mat.SetFloat("_SSSPower", sssPower);
+            if (mat.HasProperty("_SSSScale")) mat.SetFloat("_SSSScale", sssScale);
 
             // Fallback URP/Lit props in case shader ever falls back
             if (mat.HasProperty("_BaseMap") && !mat.HasProperty("_PrimaryMap")) mat.SetTexture("_BaseMap", primary.albedoSmooth);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using RidersMobile.Player;
 using RidersMobile.Vehicles;
@@ -6,16 +7,17 @@ using RidersMobile.World;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace RidersMobile.EditorTools
 {
     /// <summary>
     /// One-click wiring for the GLB asset pack in Assets/_Game/Models/GLB.
-    /// Decodes .glb.b64.partNN chunks synchronously when needed, builds
-    /// standalone writable .anim clips with proper loop settings, orients
-    /// hoverboard.glb to +Z forward, preserves VFX_* anchors inside
-    /// PlayerRig.prefab, wires RiderAnimationDriver + BikeController,
-    /// builds environment prefabs, and updates DefaultAssetSwapPalette.asset.
+    /// Ensures PlayerRig is saved at local origin (zero underground offset),
+    /// builds writable looping .anim clips, orients hoverboard (+Z) and
+    /// jump_ramp_wood (+Z downhill), applies URP_FoliageSSS to pine canopies,
+    /// wires RiderAnimationDriver explicitly, and ensures glTFast shaders
+    /// stay included in Android IL2CPP builds.
     /// </summary>
     [InitializeOnLoad]
     public static class GlbRiderSetup
@@ -23,6 +25,7 @@ namespace RidersMobile.EditorTools
         private const string GlbFolder = "Assets/_Game/Models/GLB";
         private const string ClipsFolder = "Assets/_Game/Models/GLB/Clips";
         private const string PrefabsFolder = "Assets/_Game/Models/GLB/Prefabs";
+        private const string MaterialsFolder = "Assets/_Game/Materials";
         private const string PlayerRigPath = "Assets/_Game/Prefabs/PlayerRig.prefab";
         private const string PaletteAssetPath = "Assets/_Game/Prefabs/DefaultAssetSwapPalette.asset";
         private const string ControllerPath = "Assets/_Game/Models/GLB/RiderAnimator.controller";
@@ -91,6 +94,7 @@ namespace RidersMobile.EditorTools
         {
             DecodeMissingModelsSync();
             EnsureFolder(PrefabsFolder);
+            EnsureGlTFShaderIncluded();
 
             GameObject bikePrefab = LoadGlbPrefab("mountain_bike");
             GameObject hoverPrefab = LoadGlbPrefab("hoverboard");
@@ -113,25 +117,38 @@ namespace RidersMobile.EditorTools
             GameObject rigRoot = PrefabUtility.LoadPrefabContents(PlayerRigPath);
             try
             {
+                // CRITICAL: Always reset prefab root to exact origin so local grounding never shifts meshes underground!
+                rigRoot.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                rigRoot.transform.localScale = Vector3.one;
+
                 Transform bikeVisual = FindDeep(rigRoot.transform, "BikeVisual");
                 Transform hoverVisual = FindDeep(rigRoot.transform, "HoverboardVisual");
 
                 if (bikeVisual != null)
                 {
+                    bikeVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    bikeVisual.localScale = Vector3.one;
                     ClearNonVfxChildren(bikeVisual);
                     GameObject bikeInst = InstantiateChild(bikePrefab, bikeVisual, "mountain_bike");
                     StripColliders(bikeInst);
-                    EnsureGroundedY(bikeInst, 0f);
+                    ForceAlwaysUpdateRenderers(bikeInst);
+                    EnsureGroundedLocalY(bikeInst, rigRoot.transform, 0f);
+                    // Ensure bone-rigged bike stays active inside BikeVisual
+                    bikeVisual.gameObject.SetActive(true);
                 }
 
                 if (hoverVisual != null)
                 {
+                    hoverVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    hoverVisual.localScale = Vector3.one;
                     ClearNonVfxChildren(hoverVisual);
                     GameObject hoverInst = InstantiateChild(
                         hoverOrientedPrefab != null ? hoverOrientedPrefab : hoverPrefab,
                         hoverVisual,
                         "hoverboard");
                     StripColliders(hoverInst);
+                    ForceAlwaysUpdateRenderers(hoverInst);
+                    hoverVisual.gameObject.SetActive(false);
                 }
 
                 Transform oldRider = FindDeep(rigRoot.transform, "rider_character");
@@ -142,7 +159,8 @@ namespace RidersMobile.EditorTools
 
                 GameObject rider = InstantiateChild(riderPrefab, rigRoot.transform, "rider_character");
                 StripColliders(rider);
-                EnsureGroundedY(rider, 0f);
+                ForceAlwaysUpdateRenderers(rider);
+                EnsureGroundedLocalY(rider, rigRoot.transform, 0f);
 
                 Animator animator = rider.GetComponentInChildren<Animator>(true);
                 if (animator == null)
@@ -154,6 +172,7 @@ namespace RidersMobile.EditorTools
                     animator.runtimeAnimatorController = controller;
                 }
                 animator.applyRootMotion = false;
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
                 // Let RiderAnimationDriver own bone-driven wheel spin, crank & steering
                 BikeController bikeCtrl = rigRoot.GetComponent<BikeController>();
@@ -162,14 +181,16 @@ namespace RidersMobile.EditorTools
                     bikeCtrl.SetVisualReferences(bikeVisual, null, null, null);
                 }
 
-                if (rigRoot.GetComponent<RiderAnimationDriver>() == null)
+                RiderAnimationDriver driver = rigRoot.GetComponent<RiderAnimationDriver>();
+                if (driver == null)
                 {
-                    rigRoot.AddComponent<RiderAnimationDriver>();
+                    driver = rigRoot.AddComponent<RiderAnimationDriver>();
                 }
+                driver.Configure(animator, rider.transform, bikeVisual, hoverVisual, demoMode: false);
 
                 PrefabUtility.SaveAsPrefabAsset(rigRoot, PlayerRigPath);
-                Debug.Log("[GlbRiderSetup] PlayerRig wired: GLB mountain_bike, +Z hoverboard, rider_character, " +
-                          "RiderAnimator.controller (cloned looping .anim clips), and RiderAnimationDriver.");
+                Debug.Log("[GlbRiderSetup] PlayerRig wired at local origin: GLB mountain_bike, +Z hoverboard, " +
+                          "rider_character (AlwaysAnimate), RiderAnimator.controller, and RiderAnimationDriver.");
             }
             finally
             {
@@ -184,12 +205,18 @@ namespace RidersMobile.EditorTools
         {
             DecodeMissingModelsSync();
             EnsureFolder(PrefabsFolder);
+            EnsureFolder(MaterialsFolder);
+            EnsureGlTFShaderIncluded();
 
             string[] names =
             {
                 "pine_tree_green", "pine_tree_snowy",
                 "rock_alpine", "rock_canyon", "jump_ramp_wood"
             };
+
+            Shader foliageShader = Shader.Find("RidersMobile/URP_FoliageSSS");
+            Material pineNeedlesMat = null;
+            Material pineNeedlesDarkMat = null;
 
             GameObject treeGreen = null;
             GameObject treeSnowy = null;
@@ -214,8 +241,20 @@ namespace RidersMobile.EditorTools
                 child.transform.localRotation = Quaternion.identity;
                 child.transform.localScale = Vector3.one;
 
+                // jump_ramp_wood.glb has entry at -X and launch lip rising toward +X -> rotate -90° Y so lip faces +Z downhill
+                if (name == "jump_ramp_wood")
+                {
+                    child.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
+                }
+
                 // Strip colliders on visual decor prefabs so physics runs cleanly on course slopes/ramps
                 StripColliders(wrapper);
+
+                // Upgrade pine tree needle materials to URP_FoliageSSS (preserving GLB embedded textures)
+                if ((name == "pine_tree_green" || name == "pine_tree_snowy") && foliageShader != null)
+                {
+                    ApplyFoliageSssToTree(wrapper, foliageShader, ref pineNeedlesMat, ref pineNeedlesDarkMat);
+                }
 
                 // Ground pivot cleanly to Y=0 and center X/Z
                 if (TryComputeBounds(wrapper, out Bounds b))
@@ -238,7 +277,160 @@ namespace RidersMobile.EditorTools
             UpdatePaletteAsset(null, null, null, trees, rocks);
 
             AssetDatabase.SaveAssets();
-            Debug.Log("[GlbRiderSetup] Environment prefabs built in " + PrefabsFolder + " and wired to DefaultAssetSwapPalette.asset.");
+            Debug.Log("[GlbRiderSetup] Environment prefabs built in " + PrefabsFolder + " (with URP_FoliageSSS pine canopies) and wired to DefaultAssetSwapPalette.asset.");
+        }
+
+        public static void EnsureGlTFShaderIncluded()
+        {
+            string[] shaderNames =
+            {
+                "Shader Graphs/glTF-pbrMetallicRoughness",
+                "RidersMobile/URP_BiomeTerrainPBR",
+                "RidersMobile/URP_FoliageSSS",
+                "RidersMobile/URP_RadialSpeedBlur",
+                "RidersMobile/URP_PlanarReflectiveSurface",
+                "RidersMobile/URP_VolumetricLightBeam"
+            };
+
+            UnityEngine.Object[] gfxAssets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+            if (gfxAssets == null || gfxAssets.Length == 0)
+            {
+                return;
+            }
+
+            SerializedObject gfxSO = new SerializedObject(gfxAssets[0]);
+            SerializedProperty listProp = gfxSO.FindProperty("m_AlwaysIncludedShaders");
+            if (listProp == null)
+            {
+                return;
+            }
+
+            bool changed = false;
+            foreach (string sName in shaderNames)
+            {
+                Shader shader = Shader.Find(sName);
+                if (shader == null)
+                {
+                    continue;
+                }
+
+                bool exists = false;
+                for (int i = 0; i < listProp.arraySize; i++)
+                {
+                    if (listProp.GetArrayElementAtIndex(i).objectReferenceValue == shader)
+                    {
+                        exists = true;
+                        break;
+                    }
+                }
+
+                if (!exists)
+                {
+                    int idx = listProp.arraySize;
+                    listProp.InsertArrayElementAtIndex(idx);
+                    listProp.GetArrayElementAtIndex(idx).objectReferenceValue = shader;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                gfxSO.ApplyModifiedPropertiesWithoutUndo();
+                AssetDatabase.SaveAssets();
+            }
+        }
+
+        private static void ApplyFoliageSssToTree(
+            GameObject root,
+            Shader foliageShader,
+            ref Material needlesMat,
+            ref Material needlesDarkMat)
+        {
+            Renderer[] rends = root.GetComponentsInChildren<Renderer>(true);
+            foreach (Renderer r in rends)
+            {
+                Material[] mats = r.sharedMaterials;
+                bool modified = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    Material m = mats[i];
+                    if (m == null) continue;
+                    string mName = m.name.ToLowerInvariant();
+                    if (!mName.Contains("needle") && !mName.Contains("foliage") && !mName.Contains("leaf"))
+                    {
+                        continue;
+                    }
+
+                    bool isDark = mName.Contains("dark");
+                    if (isDark)
+                    {
+                        if (needlesDarkMat == null)
+                        {
+                            needlesDarkMat = CreateOrUpdateFoliageMaterial(
+                                $"{MaterialsFolder}/Mat_GLB_PineNeedlesDark.mat",
+                                m, foliageShader, new Color(0.32f, 0.68f, 0.24f), 0.78f);
+                        }
+                        mats[i] = needlesDarkMat;
+                        modified = true;
+                    }
+                    else
+                    {
+                        if (needlesMat == null)
+                        {
+                            needlesMat = CreateOrUpdateFoliageMaterial(
+                                $"{MaterialsFolder}/Mat_GLB_PineNeedles.mat",
+                                m, foliageShader, new Color(0.48f, 0.84f, 0.27f), 0.98f);
+                        }
+                        mats[i] = needlesMat;
+                        modified = true;
+                    }
+                }
+                if (modified)
+                {
+                    r.sharedMaterials = mats;
+                }
+            }
+        }
+
+        private static Material CreateOrUpdateFoliageMaterial(
+            string assetPath,
+            Material glbSource,
+            Shader foliageShader,
+            Color sssColor,
+            float sssScale)
+        {
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
+            if (mat == null)
+            {
+                mat = new Material(foliageShader) { name = Path.GetFileNameWithoutExtension(assetPath) };
+                AssetDatabase.CreateAsset(mat, assetPath);
+            }
+            else if (mat.shader != foliageShader)
+            {
+                mat.shader = foliageShader;
+            }
+
+            Texture baseTex = null;
+            if (glbSource.HasProperty("baseColorTexture")) baseTex = glbSource.GetTexture("baseColorTexture");
+            if (baseTex == null && glbSource.HasProperty("_BaseMap")) baseTex = glbSource.GetTexture("_BaseMap");
+            if (baseTex == null && glbSource.HasProperty("_MainTex")) baseTex = glbSource.GetTexture("_MainTex");
+
+            Color baseCol = Color.white;
+            if (glbSource.HasProperty("baseColorFactor")) baseCol = glbSource.GetColor("baseColorFactor");
+            else if (glbSource.HasProperty("_BaseColor")) baseCol = glbSource.GetColor("_BaseColor");
+            else if (glbSource.HasProperty("_Color")) baseCol = glbSource.GetColor("_Color");
+
+            if (baseTex != null && mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", baseTex);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseCol);
+            if (mat.HasProperty("_SSSColor")) mat.SetColor("_SSSColor", sssColor);
+            if (mat.HasProperty("_SSSScale")) mat.SetFloat("_SSSScale", sssScale);
+            if (mat.HasProperty("_SSSPower")) mat.SetFloat("_SSSPower", 3.0f);
+            if (mat.HasProperty("_SSSDistortion")) mat.SetFloat("_SSSDistortion", 0.45f);
+            if (mat.HasProperty("_WindSway")) mat.SetFloat("_WindSway", 0.12f);
+            if (mat.HasProperty("_WindSpeed")) mat.SetFloat("_WindSpeed", 1.8f);
+
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         private static GameObject BuildOrientedHoverboardPrefab(GameObject hoverSource)
@@ -267,8 +459,8 @@ namespace RidersMobile.EditorTools
                     Debug.Log($"[GlbRiderSetup] Rotated hoverboard 90° around Y to face +Z (size={b.size:F2}).");
                 }
 
-                // Hover clearance slightly above Y=0
-                child.transform.position += new Vector3(-b.center.x, -b.min.y + 0.22f, -b.center.z);
+                // Slight hover clearance matching HoverboardBalance / HoverboardPose rider foot height (~0.03m minY)
+                child.transform.position += new Vector3(-b.center.x, -b.min.y + 0.03f, -b.center.z);
             }
 
             GameObject saved = PrefabUtility.SaveAsPrefabAsset(wrapper, HoverOrientedPrefabPath);
@@ -311,7 +503,7 @@ namespace RidersMobile.EditorTools
                     continue;
                 }
 
-                // Clone read-only GLB sub-asset clip to standalone writable .anim so loopTime persists on Android!
+                // Clone read-only GLB sub-asset clip to standalone writable .anim so loopTime persists on Android
                 string clipAssetPath = ClipsFolder + "/" + clipName + ".anim";
                 if (File.Exists(clipAssetPath))
                 {
@@ -431,11 +623,27 @@ namespace RidersMobile.EditorTools
             }
         }
 
-        private static void EnsureGroundedY(GameObject root, float targetMinY)
+        private static void ForceAlwaysUpdateRenderers(GameObject root)
         {
-            if (TryComputeBounds(root, out Bounds b))
+            SkinnedMeshRenderer[] skinned = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < skinned.Length; i++)
             {
-                root.transform.position += new Vector3(0f, targetMinY - b.min.y, 0f);
+                skinned[i].updateWhenOffscreen = true;
+            }
+        }
+
+        private static void EnsureGroundedLocalY(GameObject child, Transform referenceRoot, float targetLocalMinY)
+        {
+            if (TryComputeBounds(child, out Bounds b))
+            {
+                float currentLocalMinY = b.min.y - referenceRoot.position.y;
+                float deltaY = targetLocalMinY - currentLocalMinY;
+                if (Mathf.Abs(deltaY) > 0.002f && Mathf.Abs(deltaY) < 5f)
+                {
+                    Vector3 lp = child.transform.localPosition;
+                    lp.y += deltaY;
+                    child.transform.localPosition = lp;
+                }
             }
         }
 
@@ -458,7 +666,7 @@ namespace RidersMobile.EditorTools
 
         private static GameObject[] CompactArray(params GameObject[] items)
         {
-            var list = new System.Collections.Generic.List<GameObject>();
+            var list = new List<GameObject>();
             foreach (GameObject g in items)
             {
                 if (g != null) list.Add(g);

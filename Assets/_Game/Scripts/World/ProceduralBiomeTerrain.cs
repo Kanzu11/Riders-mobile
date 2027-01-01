@@ -127,6 +127,13 @@ namespace RidersMobile.World
                        + Mathf.Sin(worldZ * 0.028f + phase + 1.8f) * 9.0f * env2
                        + Mathf.Sin(worldZ * 0.030f + phase + 3.2f) * 8.5f * env3
                        + Mathf.Sin(worldZ * 0.038f + phase + 0.7f) * 6.0f * env4;
+
+            // Continuous S-curves in infinite descent beyond z = 780m
+            if (worldZ > 780f)
+            {
+                float endlessBlend = SmoothStep(780f, 825f, worldZ);
+                wave += Mathf.Sin((worldZ - 780f) * 0.026f + phase) * 10.5f * endlessBlend;
+            }
             return wave;
         }
 
@@ -196,9 +203,41 @@ namespace RidersMobile.World
             y -= dz * p.runoutSlopeTan;
             if (worldZ <= z9) return y;
 
-            // 10. Finish valley bowl
-            dz = worldZ - z9;
-            y -= dz * p.finishSlopeTan;
+            // 10. Finish valley bowl (780m marks end of Time-Trial course, then endless stages begin seamlessly)
+            float bowlDz = Mathf.Clamp(worldZ, z9, 780f) - z9;
+            y -= bowlDz * p.finishSlopeTan;
+            if (worldZ <= 780f) return y;
+
+            // 11. Continuous endless downhill mountain stages beyond z = 780m
+            float eZ = worldZ - 780f;
+            float baseEndlessTan = Mathf.Lerp(p.finishSlopeTan, p.flowSlopeTan, SmoothStep(0f, 65f, eZ));
+            const float cycleLen = 392f;
+            int fullCycles = Mathf.FloorToInt(eZ / cycleLen);
+            float localZ = eZ - fullCycles * cycleLen;
+
+            // Average drop per full 392m cycle keeps elevation C0 continuous across stage boundaries
+            float avgCycleSlopeDrop = 165f * p.upperSlopeTan + p.cliff1Drop * 0.85f + 165f * p.flowSlopeTan;
+            y -= fullCycles * avgCycleSlopeDrop;
+
+            // Stage profile inside [0..392): slope -> kicker drop -> flow runout
+            if (localZ < 170f)
+            {
+                float u = localZ / 170f;
+                y -= localZ * Mathf.Lerp(baseEndlessTan, p.upperSlopeTan, u) - Mathf.Sin(u * Mathf.PI) * 1.4f;
+            }
+            else if (localZ < 196f)
+            {
+                y -= 170f * (baseEndlessTan * 0.35f + p.upperSlopeTan * 0.65f);
+                float u = (localZ - 170f) / 26f;
+                y -= SmoothStep01(u) * (p.cliff1Drop * 0.85f);
+            }
+            else
+            {
+                y -= 170f * (baseEndlessTan * 0.35f + p.upperSlopeTan * 0.65f) + p.cliff1Drop * 0.85f;
+                float remZ = localZ - 196f;
+                float remU = remZ / 196f;
+                y -= remZ * p.flowSlopeTan - Mathf.Sin(remU * Mathf.PI) * 1.5f;
+            }
             return y;
         }
 

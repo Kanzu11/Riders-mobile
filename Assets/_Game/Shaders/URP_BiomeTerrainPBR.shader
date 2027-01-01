@@ -1,0 +1,373 @@
+Shader "RidersMobile/URP_BiomeTerrainPBR"
+{
+    Properties
+    {
+        _PrimaryMap ("Primary Albedo (RGB) Smoothness (A)", 2D) = "white" {}
+        [NoScaleOffset] _PrimaryNormal ("Primary Normal", 2D) = "bump" {}
+        _PrimaryTint ("Primary Tint", Color) = (1, 1, 1, 1)
+
+        _CliffMap ("Cliff Albedo (RGB) Smoothness (A)", 2D) = "gray" {}
+        [NoScaleOffset] _CliffNormal ("Cliff Normal", 2D) = "bump" {}
+        _CliffTint ("Cliff Tint", Color) = (1, 1, 1, 1)
+
+        _TrailMap ("Trail Albedo (RGB) Smoothness (A)", 2D) = "white" {}
+        [NoScaleOffset] _TrailNormal ("Trail Normal", 2D) = "bump" {}
+        _TrailTint ("Trail Tint", Color) = (1, 1, 1, 1)
+
+        _UvScale ("Ground UV Scale", Float) = 0.085
+        _CliffScale ("Cliff Triplanar Scale", Float) = 0.055
+        _NormalStrength ("Normal Strength", Range(0, 2)) = 1.0
+        _CliffSlopeThreshold ("Cliff Slope Threshold", Range(0, 1)) = 0.36
+        _CliffSlopeSharpness ("Cliff Slope Sharpness", Range(1, 16)) = 5.0
+        _VertexAOStrength ("Vertex AO Strength", Range(0, 1)) = 0.85
+        _ReflectionStrength ("HDRI Reflection Strength", Range(0, 2)) = 1.0
+
+        [Header(Fast Mobile Subsurface Scattering)]
+        _SSSColor ("Subsurface Scatter Color", Color) = (0.72, 0.91, 1.0, 1)
+        _SSSDistortion ("SSS Normal Distortion", Range(0, 1)) = 0.42
+        _SSSPower ("SSS Power", Range(1, 12)) = 3.5
+        _SSSScale ("SSS Scale", Range(0, 2)) = 0.65
+    }
+
+    SubShader
+    {
+        Tags
+        {
+            "RenderType" = "Opaque"
+            "RenderPipeline" = "UniversalPipeline"
+            "Queue" = "Geometry"
+        }
+        LOD 300
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        CBUFFER_START(UnityPerMaterial)
+            float4 _PrimaryMap_ST;
+            float4 _CliffMap_ST;
+            float4 _TrailMap_ST;
+            half4 _PrimaryTint;
+            half4 _CliffTint;
+            half4 _TrailTint;
+            half4 _SSSColor;
+            float _UvScale;
+            float _CliffScale;
+            half _NormalStrength;
+            half _CliffSlopeThreshold;
+            half _CliffSlopeSharpness;
+            half _VertexAOStrength;
+            half _ReflectionStrength;
+            half _SSSDistortion;
+            half _SSSPower;
+            half _SSSScale;
+        CBUFFER_END
+        ENDHLSL
+
+        Pass
+        {
+            Name "ForwardLit"
+            Tags { "LightMode" = "UniversalForward" }
+
+            ZWrite On
+            ZTest LEqual
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex Vert
+            #pragma fragment Frag
+
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fog
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/AmbientOcclusion.hlsl"
+
+            TEXTURE2D(_PrimaryMap);    SAMPLER(sampler_PrimaryMap);
+            TEXTURE2D(_PrimaryNormal); SAMPLER(sampler_PrimaryNormal);
+            TEXTURE2D(_CliffMap);      SAMPLER(sampler_CliffMap);
+            TEXTURE2D(_CliffNormal);   SAMPLER(sampler_CliffNormal);
+            TEXTURE2D(_TrailMap);      SAMPLER(sampler_TrailMap);
+            TEXTURE2D(_TrailNormal);   SAMPLER(sampler_TrailNormal);
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS   : NORMAL;
+                half4  color      : COLOR;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS   : TEXCOORD1;
+                half4  color      : COLOR;
+                float  fogFactor  : TEXCOORD2;
+            };
+
+            Varyings Vert(Attributes input)
+            {
+                Varyings output;
+                VertexPositionInputs posInputs = GetVertexPositionInputs(input.positionOS.xyz);
+                VertexNormalInputs normInputs = GetVertexNormalInputs(input.normalOS);
+
+                output.positionCS = posInputs.positionCS;
+                output.positionWS = posInputs.positionWS;
+                output.normalWS = normInputs.normalWS;
+                output.color = input.color;
+                output.fogFactor = ComputeFogFactor(posInputs.positionCS.z);
+                return output;
+            }
+
+            half3 ComputeGGXSpecular(half3 normalWS, half3 viewDirWS, half3 lightDirWS, half smoothness, half3 f0)
+            {
+                half perceptualRoughness = max(0.045h, 1.0h - smoothness);
+                half roughness = max(0.002h, perceptualRoughness * perceptualRoughness);
+                half roughness2 = roughness * roughness;
+
+                half3 halfVec = SafeNormalize(lightDirWS + viewDirWS);
+                half NoH = saturate(dot(normalWS, halfVec));
+                half LoH = saturate(dot(lightDirWS, halfVec));
+
+                half d = NoH * NoH * (roughness2 - 1.0h) + 1.00001h;
+                half loH2 = max(0.1h, LoH * LoH);
+                half specTerm = roughness2 / ((d * d) * loH2 * (roughness * 4.0h + 2.0h));
+                specTerm = clamp(specTerm, 0.0h, 32.0h);
+                return f0 * specTerm;
+            }
+
+            half4 Frag(Varyings input) : SV_Target
+            {
+                float3 posWS = input.positionWS;
+                half3 geomN = SafeNormalize(input.normalWS);
+                half3 viewDirWS = SafeNormalize(GetWorldSpaceViewDir(posWS));
+
+                half3 absN = abs(geomN);
+                half3 triW = pow(max(absN, half3(0.001h, 0.001h, 0.001h)), 3.0h);
+                triW /= (triW.x + triW.y + triW.z);
+
+                float2 uvXZ = posWS.xz * _UvScale;
+                float2 uvCliffX = posWS.zy * _CliffScale;
+                float2 uvCliffY = posWS.xz * _CliffScale;
+                float2 uvCliffZ = posWS.xy * _CliffScale;
+
+                half slope = 1.0h - saturate(geomN.y);
+                half pixelCliff = saturate((slope - _CliffSlopeThreshold) * _CliffSlopeSharpness);
+
+                half wCliff = max(input.color.g, pixelCliff);
+                half wTrail = input.color.b * (1.0h - wCliff);
+                half wPrimary = max(0.0h, 1.0h - wCliff - wTrail);
+                half wSum = max(0.0001h, wPrimary + wCliff + wTrail);
+                wPrimary /= wSum;
+                wCliff /= wSum;
+                wTrail /= wSum;
+
+                half4 primarySample = SAMPLE_TEXTURE2D(_PrimaryMap, sampler_PrimaryMap, uvXZ);
+                half4 trailSample = SAMPLE_TEXTURE2D(_TrailMap, sampler_TrailMap, uvXZ);
+
+                half4 cliffX = SAMPLE_TEXTURE2D(_CliffMap, sampler_CliffMap, uvCliffX);
+                half4 cliffY = SAMPLE_TEXTURE2D(_CliffMap, sampler_CliffMap, uvCliffY);
+                half4 cliffZ = SAMPLE_TEXTURE2D(_CliffMap, sampler_CliffMap, uvCliffZ);
+                half4 cliffSample = cliffX * triW.x + cliffY * triW.y + cliffZ * triW.z;
+
+                half3 albedo = primarySample.rgb * _PrimaryTint.rgb * wPrimary
+                             + cliffSample.rgb * _CliffTint.rgb * wCliff
+                             + trailSample.rgb * _TrailTint.rgb * wTrail;
+
+                half smoothness = saturate(primarySample.a * wPrimary
+                                         + cliffSample.a * wCliff
+                                         + trailSample.a * wTrail);
+
+                half3 nPrimaryTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_PrimaryNormal, sampler_PrimaryNormal, uvXZ), _NormalStrength);
+                half3 nTrailTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_TrailNormal, sampler_TrailNormal, uvXZ), _NormalStrength);
+                half3 nGroundTS = nPrimaryTS * wPrimary + nTrailTS * wTrail;
+                half3 nGroundWS = half3(geomN.x + nGroundTS.x, geomN.y, geomN.z + nGroundTS.y);
+
+                half3 nCliffXTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_CliffNormal, sampler_CliffNormal, uvCliffX), _NormalStrength);
+                half3 nCliffYTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_CliffNormal, sampler_CliffNormal, uvCliffY), _NormalStrength);
+                half3 nCliffZTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_CliffNormal, sampler_CliffNormal, uvCliffZ), _NormalStrength);
+
+                half3 nCliffXWS = half3(geomN.x, geomN.y + nCliffXTS.y, geomN.z + nCliffXTS.x);
+                half3 nCliffYWS = half3(geomN.x + nCliffYTS.x, geomN.y, geomN.z + nCliffYTS.y);
+                half3 nCliffZWS = half3(geomN.x + nCliffZTS.x, geomN.y + nCliffZTS.y, geomN.z);
+                half3 nCliffWS = nCliffXWS * triW.x + nCliffYWS * triW.y + nCliffZWS * triW.z;
+
+                half3 normalWS = SafeNormalize(nGroundWS * (wPrimary + wTrail) + nCliffWS * wCliff);
+
+                // Dual-Layer Ambient Occlusion
+                half vertexAO = lerp(1.0h, saturate(input.color.a), _VertexAOStrength);
+                half ssaoIndirect = 1.0h;
+                half ssaoDirect = 1.0h;
+                #if defined(_SCREEN_SPACE_OCCLUSION)
+                    float2 screenUV = GetNormalizedScreenSpaceUV(input.positionCS);
+                    AmbientOcclusionFactor aoFactor = GetScreenSpaceAmbientOcclusion(screenUV);
+                    ssaoIndirect = aoFactor.indirectAmbientOcclusion;
+                    ssaoDirect = aoFactor.directAmbientOcclusion;
+                #endif
+                half indirectAO = vertexAO * ssaoIndirect;
+                half directAO = lerp(1.0h, vertexAO, 0.35h) * ssaoDirect;
+
+                float4 shadowCoord = TransformWorldToShadowCoord(posWS);
+                Light mainLight = GetMainLight(shadowCoord);
+                half3 lightDirWS = mainLight.direction;
+                half NdotL = saturate(dot(normalWS, lightDirWS));
+                half lightAtten = mainLight.distanceAttenuation * mainLight.shadowAttenuation * directAO;
+
+                half3 f0 = half3(0.04h, 0.04h, 0.04h);
+                half3 spec = ComputeGGXSpecular(normalWS, viewDirWS, lightDirWS, smoothness, f0);
+                half3 directLit = (albedo + spec * smoothness) * (mainLight.color * (NdotL * lightAtten));
+
+                half3 indirectDiffuse = SampleSH(normalWS) * albedo * indirectAO;
+
+                half NdotV = saturate(dot(normalWS, viewDirWS));
+                half fresnel = 0.04h + 0.96h * pow(1.0h - NdotV, 5.0h);
+                half3 reflectDir = reflect(-viewDirWS, normalWS);
+                half3 envSpec = GlossyEnvironmentReflection(reflectDir, 1.0h - smoothness, indirectAO);
+                half3 indirectSpecular = envSpec * (fresnel * smoothness * smoothness * _ReflectionStrength);
+
+                // Fast Mobile View-Dependent Subsurface Scattering (backlit translucency)
+                half3 sssHalf = SafeNormalize(lightDirWS + normalWS * _SSSDistortion);
+                half sssDot = pow(saturate(dot(viewDirWS, -sssHalf)), _SSSPower) * _SSSScale;
+                half sssMask = saturate(wPrimary + 0.35h * wCliff) * lerp(0.35h, 1.0h, mainLight.shadowAttenuation);
+                half3 sssContrib = _SSSColor.rgb * mainLight.color * (sssDot * sssMask);
+
+                half3 finalColor = directLit + indirectDiffuse + indirectSpecular + sssContrib;
+                finalColor = MixFog(finalColor, input.fogFactor);
+                return half4(finalColor, 1.0h);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex ShadowVert
+            #pragma fragment ShadowFrag
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+
+            float3 _LightDirection;
+            float3 _LightPosition;
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS   : NORMAL;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+            };
+
+            Varyings ShadowVert(Attributes input)
+            {
+                Varyings output;
+                float3 posWS = TransformObjectToWorld(input.positionOS.xyz);
+                float3 normWS = TransformObjectToWorldNormal(input.normalOS);
+
+                #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+                    float3 lightDirWS = normalize(_LightPosition - posWS);
+                #else
+                    float3 lightDirWS = _LightDirection;
+                #endif
+
+                float4 posCS = TransformWorldToHClip(ApplyShadowBias(posWS, normWS, lightDirWS));
+                #if UNITY_REVERSED_Z
+                    posCS.z = min(posCS.z, UNITY_NEAR_CLIP_VALUE);
+                #else
+                    posCS.z = max(posCS.z, UNITY_NEAR_CLIP_VALUE);
+                #endif
+
+                output.positionCS = posCS;
+                return output;
+            }
+
+            half4 ShadowFrag(Varyings input) : SV_Target { return 0; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+
+            ZWrite On
+            ColorMask R
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex DepthVert
+            #pragma fragment DepthFrag
+
+            struct Attributes { float4 positionOS : POSITION; };
+            struct Varyings { float4 positionCS : SV_POSITION; };
+
+            Varyings DepthVert(Attributes input)
+            {
+                Varyings output;
+                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                return output;
+            }
+
+            half4 DepthFrag(Varyings input) : SV_Target { return 0; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+
+            ZWrite On
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex DepthNormalsVert
+            #pragma fragment DepthNormalsFrag
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS   : NORMAL;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 normalWS   : TEXCOORD0;
+            };
+
+            Varyings DepthNormalsVert(Attributes input)
+            {
+                Varyings output;
+                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                return output;
+            }
+
+            half4 DepthNormalsFrag(Varyings input) : SV_Target
+            {
+                return half4(NormalizeNormalPerPixel(input.normalWS), 0.0h);
+            }
+            ENDHLSL
+        }
+    }
+
+    FallBack "Universal Render Pipeline/Lit"
+}

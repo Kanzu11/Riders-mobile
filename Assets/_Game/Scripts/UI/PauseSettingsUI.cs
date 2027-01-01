@@ -1,5 +1,6 @@
 using RidersMobile.Audio;
 using RidersMobile.Player;
+using RidersMobile.Rendering;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -32,9 +33,15 @@ namespace RidersMobile.UI
         [SerializeField] private Text graphicsToggleLabel;
         [SerializeField] private Image graphicsToggleImage;
 
+        [Header("Motion Blur Controls")]
+        [SerializeField] private Button motionBlurToggleButton;
+        [SerializeField] private Text motionBlurToggleLabel;
+        [SerializeField] private Image motionBlurToggleImage;
+
         [Header("Behavior")]
         [SerializeField] private bool pauseTimeWhenOpen = true;
         [SerializeField] private Color enabledColor = new Color(0.14f, 0.78f, 0.42f, 0.94f);
+        [SerializeField] private Color ultraColor = new Color(0.56f, 0.30f, 0.98f, 0.96f);
         [SerializeField] private Color disabledColor = new Color(0.68f, 0.22f, 0.22f, 0.92f);
         [SerializeField] private Color perfModeColor = new Color(0.92f, 0.52f, 0.14f, 0.94f);
 
@@ -51,7 +58,8 @@ namespace RidersMobile.UI
             Button closeBtn,
             Button menuBtn,
             bool pauseTime,
-            Button graphicsBtn = null, Text graphicsTxt = null, Image graphicsImg = null)
+            Button graphicsBtn = null, Text graphicsTxt = null, Image graphicsImg = null,
+            Button blurBtn = null, Text blurTxt = null, Image blurImg = null)
         {
             openSettingsButton = openBtn;
             modalOverlayPanel = modalPanel;
@@ -66,6 +74,9 @@ namespace RidersMobile.UI
             graphicsToggleButton = graphicsBtn;
             graphicsToggleLabel = graphicsTxt;
             graphicsToggleImage = graphicsImg;
+            motionBlurToggleButton = blurBtn;
+            motionBlurToggleLabel = blurTxt;
+            motionBlurToggleImage = blurImg;
             resumeButton = closeBtn;
             mainMenuButton = menuBtn;
             pauseTimeWhenOpen = pauseTime;
@@ -80,6 +91,7 @@ namespace RidersMobile.UI
             if (muteToggleButton != null) muteToggleButton.onClick.AddListener(OnMuteClicked);
             if (hapticsToggleButton != null) hapticsToggleButton.onClick.AddListener(OnHapticsClicked);
             if (graphicsToggleButton != null) graphicsToggleButton.onClick.AddListener(OnGraphicsClicked);
+            if (motionBlurToggleButton != null) motionBlurToggleButton.onClick.AddListener(OnMotionBlurClicked);
 
             if (modalOverlayPanel != null)
             {
@@ -214,12 +226,30 @@ namespace RidersMobile.UI
             GraphicsQualityManager gfx = GraphicsQualityManager.Instance;
             if (gfx != null)
             {
-                gfx.ToggleQuality();
+                gfx.CycleQualityTier();
             }
             else
             {
-                int current = PlayerPrefs.GetInt("RidersMobile_HighQualityGraphics", 1);
-                PlayerPrefs.SetInt("RidersMobile_HighQualityGraphics", current == 1 ? 0 : 1);
+                int current = PlayerPrefs.GetInt("RidersMobile_QualityTier", (int)GraphicsQualityTier.High);
+                PlayerPrefs.SetInt("RidersMobile_QualityTier", (current + 1) % 3);
+                PlayerPrefs.Save();
+            }
+
+            ProceduralAudioManager.Instance?.PlayUiClick();
+            RefreshUI();
+        }
+
+        private void OnMotionBlurClicked()
+        {
+            GraphicsQualityManager gfx = GraphicsQualityManager.Instance;
+            if (gfx != null)
+            {
+                gfx.CycleMotionBlurLevel();
+            }
+            else
+            {
+                int current = PlayerPrefs.GetInt("RidersMobile_MotionBlurLevel", (int)MotionBlurLevel.High);
+                PlayerPrefs.SetInt("RidersMobile_MotionBlurLevel", (current + 1) % 3);
                 PlayerPrefs.Save();
             }
 
@@ -276,16 +306,36 @@ namespace RidersMobile.UI
             }
 
             GraphicsQualityManager gfx = GraphicsQualityManager.Instance;
-            bool highQuality = gfx != null ? gfx.IsHighQuality : PlayerPrefs.GetInt("RidersMobile_HighQualityGraphics", 1) == 1;
+            GraphicsQualityTier tier = gfx != null
+                ? gfx.QualityTier
+                : (GraphicsQualityTier)Mathf.Clamp(PlayerPrefs.GetInt("RidersMobile_QualityTier", (int)GraphicsQualityTier.High), 0, 2);
 
             if (graphicsToggleLabel != null)
             {
-                graphicsToggleLabel.text = highQuality ? "GRAPHICS: HIGH (SSAO)" : "GRAPHICS: PERFORMANCE";
+                graphicsToggleLabel.text = GraphicsQualityManager.GetTierLabel(tier);
             }
 
             if (graphicsToggleImage != null)
             {
-                graphicsToggleImage.color = highQuality ? enabledColor : perfModeColor;
+                graphicsToggleImage.color = tier == GraphicsQualityTier.Ultra
+                    ? ultraColor
+                    : (tier == GraphicsQualityTier.High ? enabledColor : perfModeColor);
+            }
+
+            MotionBlurLevel blur = gfx != null
+                ? gfx.MotionBlurSetting
+                : (MotionBlurLevel)Mathf.Clamp(PlayerPrefs.GetInt("RidersMobile_MotionBlurLevel", (int)MotionBlurLevel.High), 0, 2);
+
+            if (motionBlurToggleLabel != null)
+            {
+                motionBlurToggleLabel.text = GraphicsQualityManager.GetMotionBlurLabel(blur);
+            }
+
+            if (motionBlurToggleImage != null)
+            {
+                motionBlurToggleImage.color = blur == MotionBlurLevel.Off
+                    ? disabledColor
+                    : (blur == MotionBlurLevel.Low ? perfModeColor : enabledColor);
             }
         }
     }

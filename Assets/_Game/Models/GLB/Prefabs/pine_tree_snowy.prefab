@@ -40,6 +40,30 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1433439704137016310}
     m_Modifications:
+    - target: {fileID: -8163971605375352468, guid: b7c5fb392a12fc746a365fd3a1882b70, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 19ba4085973bce847aa2220d880fece1, type: 2}
+    - target: {fileID: -7476699597860842179, guid: b7c5fb392a12fc746a365fd3a1882b70, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a309f4b0fd386ec4398b20b7cea834d8, type: 2}
+    - target: {fileID: -6797001796226125029, guid: b7c5fb392a12fc746a365fd3a1882b70, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a309f4b0fd386ec4398b20b7cea834d8, type: 2}
+    - target: {fileID: -6693448573057344294, guid: b7c5fb392a12fc746a365fd3a1882b70, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a309f4b0fd386ec4398b20b7cea834d8, type: 2}
+    - target: {fileID: -6046767845922026437, guid: b7c5fb392a12fc746a365fd3a1882b70, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 19ba4085973bce847aa2220d880fece1, type: 2}
+    - target: {fileID: 80144143883787552, guid: b7c5fb392a12fc746a365fd3a1882b70, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 19ba4085973bce847aa2220d880fece1, type: 2}
     - target: {fileID: 2851573209202278664, guid: b7c5fb392a12fc746a365fd3a1882b70, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0.010811329
@@ -80,10 +104,18 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5946286425721730070, guid: b7c5fb392a12fc746a365fd3a1882b70, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a309f4b0fd386ec4398b20b7cea834d8, type: 2}
     - target: {fileID: 6260406432418961499, guid: b7c5fb392a12fc746a365fd3a1882b70, type: 3}
       propertyPath: m_Name
       value: pine_tree_snowy_mesh
       objectReference: {fileID: 0}
+    - target: {fileID: 8135157863400293367, guid: b7c5fb392a12fc746a365fd3a1882b70, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a309f4b0fd386ec4398b20b7cea834d8, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []

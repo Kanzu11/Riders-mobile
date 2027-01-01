@@ -212,9 +212,15 @@ namespace RidersMobile.UI
             GameSessionConfig.SelectedStartingGear = selectedGear;
 
             if (playButton != null) playButton.interactable = false;
-            if (playButtonLabel != null) playButtonLabel.text = "STREAMING WORLD...";
-
-            SceneManager.LoadSceneAsync("OpenWorldCore", LoadSceneMode.Single);
+            if (LoadingScreenOverlay.Instance != null)
+            {
+                LoadingScreenOverlay.Instance.BeginSceneTransition("OpenWorldCore", selectedMap);
+            }
+            else
+            {
+                if (playButtonLabel != null) playButtonLabel.text = "STREAMING WORLD...";
+                SceneManager.LoadSceneAsync("OpenWorldCore", LoadSceneMode.Single);
+            }
         }
     }
 }

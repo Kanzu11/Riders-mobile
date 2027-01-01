@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.IO;
+using RidersMobile.CameraFX;
 using RidersMobile.Player;
+using RidersMobile.Rendering;
 using RidersMobile.UI;
 using RidersMobile.Vehicles;
 using RidersMobile.World;
@@ -9,6 +11,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -25,6 +28,8 @@ namespace RidersMobile.Editor
         private const string MainMenuScenePath = "Assets/_Game/Scenes/MainMenu.unity";
         private const string OpenWorldCoreScenePath = "Assets/_Game/Scenes/OpenWorldCore.unity";
         private const string PrototypeScenePath = "Assets/_Game/Scenes/PrototypeMountain.unity";
+
+        private static Sprite s_BevelButtonSprite;
 
         private struct BiomePalette
         {
@@ -60,9 +65,9 @@ namespace RidersMobile.Editor
             // Ensure base PlayerRig prefab, AppIcon, and Android 13 PlayerSettings are built first
             PrototypeSceneBuilder.BuildPrototypeScene();
 
-            // Explicitly enforce v0.5.0 / versionCode 6
-            PlayerSettings.bundleVersion = "0.5.0";
-            PlayerSettings.Android.bundleVersionCode = 6;
+            // Explicitly enforce v0.6.0 / versionCode 7
+            PlayerSettings.bundleVersion = "0.6.0";
+            PlayerSettings.Android.bundleVersionCode = 7;
 
             // Wire rigged GLB bike, +Z hoverboard, animated rider_character & environment prefabs
             RidersMobile.EditorTools.GlbRiderSetup.Setup();
@@ -183,9 +188,20 @@ namespace RidersMobile.Editor
             // Re-apply albedo-alpha PBR smoothness + Sobel normal maps to newly touched URP/Lit materials
             pbrAssets = ProceduralPBRTextureGenerator.GenerateAll();
 
-            // Configure mobile VFX, Post-Processing, and URP SSAO Renderer Features
+            // Configure mobile VFX, Post-Processing, Motion Blur, Planar/Volumetric mats & URP SSAO/RadialBlur Features
             VisualJuiceSetup.VfxAssets vfxAssets = VisualJuiceSetup.EnsureAllAssets();
             vfxAssets.contactShadowMat = pbrAssets.contactShadowMat;
+            s_BevelButtonSprite = vfxAssets.bevelButtonSprite;
+
+            // Upgrade Pine Foliage material to fast backlit URP_FoliageSSS
+            Shader foliageSss = Shader.Find("RidersMobile/URP_FoliageSSS");
+            if (foliageSss != null && biomes[2].propAccentMat != null)
+            {
+                biomes[2].propAccentMat.shader = foliageSss;
+                if (biomes[2].propAccentMat.HasProperty("_SSSColor"))
+                    biomes[2].propAccentMat.SetColor("_SSSColor", new Color(0.478f, 0.839f, 0.271f));
+                EditorUtility.SetDirty(biomes[2].propAccentMat);
+            }
 
             VisualJuiceSetup.ApplyNormalAndSheen(biomes[0].bermMat, pbrAssets.snow.normalMap, 0.40f, 0.55f, 0.02f);
             VisualJuiceSetup.ApplyNormalAndSheen(biomes[0].propAccentMat, pbrAssets.iceTrail.normalMap, 0.25f, 0.88f, 0.12f);
@@ -273,6 +289,16 @@ namespace RidersMobile.Editor
 
                 PlaceBiomePropsOnTerrain("UpperProps", root.transform, zStart + 18f, zEnd - 12f, 22f, biome, vfxAssets.contactShadowMat, seedOffset: 10);
 
+                // Biome hero planar reflection & volumetric light shafts
+                if (biome.mapId == MapId.AlpinePeaks)
+                {
+                    PlacePlanarReflectivePatch("GlacialIceSheet_01", root.transform, biome.mapId, 68f, new Vector2(18f, 26f), vfxAssets.planarIceMat);
+                }
+                else if (biome.mapId == MapId.PineValley)
+                {
+                    PlaceVolumetricSunBeams(root.transform, biome, 75f, vfxAssets.volumetricBeamPineMat, count: 2);
+                }
+
                 ProceduralBiomeTerrain.EvaluatePoint(biome.mapId, 0f, (zStart + zEnd) * 0.5f, out Vector3 center, out _);
                 SaveChunk(chunkScene, biome.prefix, 0, center, 340f, 450f, def, outChunkPaths);
             }
@@ -293,9 +319,16 @@ namespace RidersMobile.Editor
 
                 PlaceBiomePropsOnTerrain("MidProps", root.transform, ProceduralBiomeTerrain.Cliff1LandZ + 12f, zEnd - 14f, 24f, biome, vfxAssets.contactShadowMat, seedOffset: 40);
 
-                VisualJuiceSetup.CreateSunShaftQuad(root.transform,
-                    lipPos + new Vector3(18f, 18f, 22f), Quaternion.Euler(14f, -32f, -24f),
-                    new Vector3(18f, 62f, 1f), vfxAssets.sunShaftMat);
+                Material beamMat1 = GetBiomeVolumetricMat(biome.mapId, vfxAssets);
+                PlaceVolumetricSunBeams(root.transform, biome, ProceduralBiomeTerrain.Cliff1LipZ + 18f, beamMat1, count: 2);
+                if (biome.mapId == MapId.AlpinePeaks)
+                {
+                    PlacePlanarReflectivePatch("GlacialIceSheet_02", root.transform, biome.mapId, 286f, new Vector2(20f, 28f), vfxAssets.planarIceMat);
+                }
+                else if (biome.mapId == MapId.PineValley)
+                {
+                    PlacePlanarReflectivePatch("RainPuddle_01", root.transform, biome.mapId, 272f, new Vector2(14f, 18f), vfxAssets.planarWaterMat);
+                }
 
                 PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_2", root.transform, 250f, 28f, 2, false, false, matCheckpoint);
                 PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_3", root.transform, 338f, 28f, 3, false, false, matCheckpoint);
@@ -321,9 +354,16 @@ namespace RidersMobile.Editor
                 CreateBiomeLandmarkArch(root.transform, lipPos + new Vector3(0f, -6f, 20f), biome);
                 PlaceBiomePropsOnTerrain("FlowProps", root.transform, ProceduralBiomeTerrain.Cliff2LandZ + 12f, zEnd - 14f, 24f, biome, vfxAssets.contactShadowMat, seedOffset: 70);
 
-                VisualJuiceSetup.CreateSunShaftQuad(root.transform,
-                    lipPos + new Vector3(-20f, 22f, 24f), Quaternion.Euler(12f, 28f, -22f),
-                    new Vector3(22f, 68f, 1f), vfxAssets.sunShaftMat);
+                Material beamMat2 = GetBiomeVolumetricMat(biome.mapId, vfxAssets);
+                PlaceVolumetricSunBeams(root.transform, biome, ProceduralBiomeTerrain.Cliff2LipZ + 20f, beamMat2, count: 3);
+                if (biome.mapId == MapId.PineValley)
+                {
+                    PlacePlanarReflectivePatch("MountainCreek_01", root.transform, biome.mapId, 488f, new Vector2(26f, 16f), vfxAssets.planarWaterMat);
+                }
+                else if (biome.mapId == MapId.RedCanyon)
+                {
+                    PlacePlanarReflectivePatch("SlickrockOasis_01", root.transform, biome.mapId, 476f, new Vector2(20f, 24f), vfxAssets.planarSlickrockMat);
+                }
 
                 PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_4", root.transform, 450f, 30f, 4, false, false, matCheckpoint);
                 PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_5", root.transform, 536f, 30f, 5, false, false, matCheckpoint);
@@ -345,6 +385,17 @@ namespace RidersMobile.Editor
                 PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_7_FINISH", root.transform, 706f, 36f, 7, false, true, matCheckpoint);
 
                 PlaceBiomePropsOnTerrain("ValleyProps", root.transform, zStart + 20f, zEnd - 18f, 28f, biome, vfxAssets.contactShadowMat, seedOffset: 100);
+
+                // Finish bowl planar reflective showcase patch
+                Material bowlReflMat = biome.mapId == MapId.AlpinePeaks
+                    ? vfxAssets.planarIceMat
+                    : (biome.mapId == MapId.RedCanyon ? vfxAssets.planarSlickrockMat : vfxAssets.planarWaterMat);
+                PlacePlanarReflectivePatch("FinishBowl_ReflectiveSurface", root.transform, biome.mapId, 728f, new Vector2(30f, 32f), bowlReflMat);
+
+                if (biome.mapId == MapId.PineValley)
+                {
+                    PlaceVolumetricSunBeams(root.transform, biome, 670f, vfxAssets.volumetricBeamPineMat, count: 2);
+                }
 
                 ProceduralBiomeTerrain.EvaluatePoint(biome.mapId, 0f, zEnd, out Vector3 bowlEnd, out _);
                 GameObject oobGo = new GameObject("OutOfBoundsZone");
@@ -522,13 +573,35 @@ namespace RidersMobile.Editor
             esGo.AddComponent<EventSystem>();
             esGo.AddComponent<InputSystemUIInputModule>();
 
-            // Visual Juice: Global Post-Processing, Player VFX, Asset Swapper, Procedural Audio, Haptics & Graphics Quality
+            // Visual Juice: Global Post-Processing, Speed Motion Blur, Biome Ambient VFX, Player VFX, Audio, Haptics & Graphics Quality
             VisualJuiceSetup.SetupGlobalPostProcessing(cam, vfxAssets.volumeProfile);
+            Volume globalVol = Object.FindFirstObjectByType<Volume>();
+            SpeedMotionBlurController blurCtrl = camGo.AddComponent<SpeedMotionBlurController>();
+            blurCtrl.Configure(playerRb, trickSystem, globalVol);
+
             VisualJuiceSetup.SetupPlayerVfxAndAssetSwapper(playerRig, playerRb, gearSwitcher, trickSystem, actionCam, streamer, vfxAssets);
+            VisualJuiceSetup.SetupBiomeParticles(cam, streamer, vfxAssets);
             VisualJuiceSetup.AttachAudioAndHaptics(systemsGo, playerRb, gearSwitcher, trickSystem, checkpoints, vfxAssets.ssaoFeatures);
 
-            // Mobile HUD Canvas (Controls + Speed + TrickScoreHUD + Teleport to Peak + Main Menu + Settings)
-            BuildOpenWorldHud(playerRb, gearSwitcher, trickSystem, checkpoints, streamer);
+            // Low-consumption infinite world ring buffer beyond z = 780m
+            InfiniteMountainStreamer infStreamer = systemsGo.AddComponent<InfiniteMountainStreamer>();
+            PhysicsMaterial zeroFrictionMat = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>($"{MaterialsDir}/PM_ZeroFriction.physicMaterial");
+            infStreamer.Configure(
+                playerRig.transform, streamer, trickSystem, zeroFrictionMat,
+                AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsDir}/Mat_Terrain_AlpinePeaks.mat"),
+                AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsDir}/Mat_Terrain_RedCanyon.mat"),
+                AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsDir}/Mat_Terrain_PineValley.mat"),
+                AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsDir}/Mat_JumpRamp.mat"),
+                AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsDir}/Mat_CanyonRamp.mat"),
+                AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsDir}/Mat_WoodRamp.mat"),
+                vfxAssets.contactShadowMat,
+                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/Prefabs/pine_tree_green.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/Prefabs/pine_tree_snowy.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/Prefabs/rock_alpine.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/Prefabs/rock_canyon.prefab"));
+
+            // Mobile HUD Canvas (Controls + Speed + TrickScoreHUD + Sun Shafts + Loading Screen + Settings)
+            BuildOpenWorldHud(playerRb, gearSwitcher, trickSystem, checkpoints, streamer, cam, sun, vfxAssets);
 
             EditorSceneManager.MarkSceneDirty(coreScene);
             EditorSceneManager.SaveScene(coreScene, OpenWorldCoreScenePath);
@@ -539,7 +612,10 @@ namespace RidersMobile.Editor
             GearSwitcher gearSwitcher,
             TrickSystem trickSystem,
             CheckpointSystem checkpointSystem,
-            WorldStreamer worldStreamer)
+            WorldStreamer worldStreamer,
+            Camera mainCam,
+            Light sun,
+            VisualJuiceSetup.VfxAssets vfxAssets)
         {
             Font uiFont = LoadSafeUiFont();
 
@@ -652,6 +728,26 @@ namespace RidersMobile.Editor
                 canvasGo.transform, uiFont,
                 new Vector2(0f, 1f), new Vector2(540f, -52f),
                 pauseTimeWhenOpen: true, showMainMenuButton: true);
+
+            // Screen-space Sun Halo & God-Ray Shafts Overlay
+            if (vfxAssets.sunHaloSprite != null)
+            {
+                GameObject haloGo = new GameObject("SunShaftsHaloOverlay");
+                haloGo.transform.SetParent(canvasGo.transform, false);
+                haloGo.transform.SetAsFirstSibling();
+                RectTransform haloRt = haloGo.AddComponent<RectTransform>();
+                haloRt.pivot = new Vector2(0.5f, 0.5f);
+                haloRt.sizeDelta = new Vector2(820f, 820f);
+                Image haloImg = haloGo.AddComponent<Image>();
+                haloImg.sprite = vfxAssets.sunHaloSprite;
+                haloImg.raycastTarget = false;
+                haloImg.color = new Color(1f, 0.96f, 0.85f, 0f);
+                SunShaftsController shaftCtrl = canvasGo.AddComponent<SunShaftsController>();
+                shaftCtrl.Configure(mainCam, sun, haloRt, haloImg);
+            }
+
+            // Polished Loading Screen covering initial chunk stream on frame 0
+            VisualJuiceSetup.BuildLoadingScreenOverlay(canvasGo.transform, uiFont, vfxAssets.bevelButtonSprite, waitOnWorldStart: true);
         }
 
         private static void BuildMainMenuScene(
@@ -710,18 +806,67 @@ namespace RidersMobile.Editor
             GameObject ring = CreatePrimitiveNoCollider("PodiumAccentRing", PrimitiveType.Cylinder, turntable.transform,
                 new Vector3(0f, 0.01f, 0f), Quaternion.identity, new Vector3(4.7f, 0.04f, 4.7f), matPodiumRing);
 
-            // Mountain Bike showcase rig (offset slightly left on turntable)
+            // Glossy planar-reflective showroom podium floor
+            if (vfxAssets.planarShowroomMat != null)
+            {
+                GameObject reflDisc = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                reflDisc.name = "ShowroomReflectiveFloor";
+                reflDisc.transform.SetParent(stageRoot.transform, false);
+                reflDisc.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+                reflDisc.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                reflDisc.transform.localScale = new Vector3(9.5f, 9.5f, 1f);
+                Collider rc = reflDisc.GetComponent<Collider>();
+                if (rc != null) Object.DestroyImmediate(rc);
+                Renderer rr = reflDisc.GetComponent<Renderer>();
+                rr.sharedMaterial = vfxAssets.planarShowroomMat;
+                rr.shadowCastingMode = ShadowCastingMode.Off;
+                reflDisc.AddComponent<MobilePlanarReflection>();
+            }
+
+            // Volumetric showroom spotlight beam
+            VisualJuiceSetup.CreateVolumetricBeamCone(
+                stageRoot.transform,
+                stageRoot.transform.position + new Vector3(0f, 5.2f, 0f),
+                Quaternion.Euler(6f, 0f, 8f),
+                new Vector3(4.8f, 5.8f, 4.8f),
+                vfxAssets.volumetricBeamAlpineMat);
+
+            RuntimeAnimatorController rCtrl = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/_Game/Models/GLB/RiderAnimator.controller");
+
+            // Animated Mountain Bike showroom rig (bike + seated rider actively pedalling!)
             GameObject bikeShowcase = new GameObject("BikeShowcase");
             bikeShowcase.transform.SetParent(turntable.transform, false);
-            bikeShowcase.transform.localPosition = new Vector3(-0.95f, 0.04f, 0f);
+            bikeShowcase.transform.localPosition = new Vector3(-1.05f, 0.04f, 0f);
             bikeShowcase.transform.localRotation = Quaternion.Euler(0f, 22f, 0f);
 
             if (vfxAssets.palette != null && vfxAssets.palette.CustomBikePrefab != null)
             {
                 GameObject customBike = (GameObject)PrefabUtility.InstantiatePrefab(vfxAssets.palette.CustomBikePrefab, bikeShowcase.transform);
-                customBike.name = "CustomBikeShowcase";
+                customBike.name = "mountain_bike";
                 customBike.transform.localPosition = Vector3.zero;
                 customBike.transform.localRotation = Quaternion.identity;
+
+                Animator bikeRiderAnim = null;
+                Transform bikeRiderTf = null;
+                if (vfxAssets.palette.CustomRiderPrefab != null)
+                {
+                    GameObject bRider = (GameObject)PrefabUtility.InstantiatePrefab(vfxAssets.palette.CustomRiderPrefab, bikeShowcase.transform);
+                    bRider.name = "rider_character";
+                    bRider.transform.localPosition = Vector3.zero;
+                    bRider.transform.localRotation = Quaternion.identity;
+                    bikeRiderTf = bRider.transform;
+                    bikeRiderAnim = bRider.GetComponentInChildren<Animator>(true);
+                    if (bikeRiderAnim != null && rCtrl != null)
+                    {
+                        bikeRiderAnim.runtimeAnimatorController = rCtrl;
+                        bikeRiderAnim.applyRootMotion = false;
+                        bikeRiderAnim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                    }
+                }
+
+                RiderAnimationDriver bikeDemo = bikeShowcase.AddComponent<RiderAnimationDriver>();
+                bikeDemo.Configure(bikeRiderAnim, bikeRiderTf, customBike.transform, null,
+                    demoMode: true, showroomGear: GearType.MountainBike, showroomSpeed: 12f);
             }
             else
             {
@@ -745,36 +890,51 @@ namespace RidersMobile.Editor
 
             GameObject bikeFocus = new GameObject("BikeFocusPoint");
             bikeFocus.transform.SetParent(bikeShowcase.transform, false);
-            bikeFocus.transform.localPosition = new Vector3(0f, 0.72f, 0f);
+            bikeFocus.transform.localPosition = new Vector3(0f, 0.90f, 0f);
 
-            // Showcase GLB rider character standing cleanly on the turntable between bike & hoverboard
-            if (vfxAssets.palette != null && vfxAssets.palette.CustomRiderPrefab != null)
-            {
-                GameObject riderShowcase = (GameObject)PrefabUtility.InstantiatePrefab(vfxAssets.palette.CustomRiderPrefab, turntable.transform);
-                riderShowcase.name = "RiderShowcase";
-                riderShowcase.transform.localPosition = new Vector3(0.05f, 0.04f, -0.55f);
-                riderShowcase.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-                Animator rAnim = riderShowcase.GetComponentInChildren<Animator>(true);
-                RuntimeAnimatorController rCtrl = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/_Game/Models/GLB/RiderAnimator.controller");
-                if (rAnim != null && rCtrl != null)
-                {
-                    rAnim.runtimeAnimatorController = rCtrl;
-                    rAnim.applyRootMotion = false;
-                }
-            }
-
-            // Hoverboard showcase rig (offset slightly right on turntable)
+            // Animated Hoverboard showroom rig (board + rider balancing with hover bob & cyan underglow!)
             GameObject hoverShowcase = new GameObject("HoverShowcase");
             hoverShowcase.transform.SetParent(turntable.transform, false);
-            hoverShowcase.transform.localPosition = new Vector3(1.05f, 0.25f, 0f);
+            hoverShowcase.transform.localPosition = new Vector3(1.12f, 0.18f, 0f);
             hoverShowcase.transform.localRotation = Quaternion.Euler(0f, -26f, 0f);
 
             if (vfxAssets.palette != null && vfxAssets.palette.CustomHoverboardPrefab != null)
             {
                 GameObject customHover = (GameObject)PrefabUtility.InstantiatePrefab(vfxAssets.palette.CustomHoverboardPrefab, hoverShowcase.transform);
-                customHover.name = "CustomHoverShowcase";
+                customHover.name = "hoverboard";
                 customHover.transform.localPosition = Vector3.zero;
                 customHover.transform.localRotation = Quaternion.identity;
+
+                GameObject hGlowGo = new GameObject("HoverGlow");
+                hGlowGo.transform.SetParent(hoverShowcase.transform, false);
+                hGlowGo.transform.localPosition = new Vector3(0f, 0.08f, 0f);
+                Light hGlow = hGlowGo.AddComponent<Light>();
+                hGlow.type = LightType.Point;
+                hGlow.color = new Color(0.10f, 0.90f, 1.00f);
+                hGlow.intensity = 3.2f;
+                hGlow.range = 5.5f;
+
+                Animator hoverRiderAnim = null;
+                Transform hoverRiderTf = null;
+                if (vfxAssets.palette.CustomRiderPrefab != null)
+                {
+                    GameObject hRider = (GameObject)PrefabUtility.InstantiatePrefab(vfxAssets.palette.CustomRiderPrefab, hoverShowcase.transform);
+                    hRider.name = "rider_character";
+                    hRider.transform.localPosition = Vector3.zero;
+                    hRider.transform.localRotation = Quaternion.identity;
+                    hoverRiderTf = hRider.transform;
+                    hoverRiderAnim = hRider.GetComponentInChildren<Animator>(true);
+                    if (hoverRiderAnim != null && rCtrl != null)
+                    {
+                        hoverRiderAnim.runtimeAnimatorController = rCtrl;
+                        hoverRiderAnim.applyRootMotion = false;
+                        hoverRiderAnim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                    }
+                }
+
+                RiderAnimationDriver hoverDemo = hoverShowcase.AddComponent<RiderAnimationDriver>();
+                hoverDemo.Configure(hoverRiderAnim, hoverRiderTf, null, customHover.transform,
+                    demoMode: true, showroomGear: GearType.Hoverboard, showroomSpeed: 10f);
             }
             else
             {
@@ -794,7 +954,7 @@ namespace RidersMobile.Editor
 
             GameObject hoverFocus = new GameObject("HoverFocusPoint");
             hoverFocus.transform.SetParent(hoverShowcase.transform, false);
-            hoverFocus.transform.localPosition = new Vector3(0f, 0.55f, 0f);
+            hoverFocus.transform.localPosition = new Vector3(0f, 0.85f, 0f);
 
             // Stylized Mountain Backdrop Peaks
             CreatePrimitiveNoCollider("BG_Peak1", PrimitiveType.Cube, stageRoot.transform,
@@ -945,8 +1105,72 @@ namespace RidersMobile.Editor
                 new Vector2(1f, 1f), new Vector2(-108f, -52f),
                 pauseTimeWhenOpen: false, showMainMenuButton: false);
 
+            // Async Loading Screen overlay (hidden until DROP IN is tapped)
+            VisualJuiceSetup.BuildLoadingScreenOverlay(canvasGo.transform, uiFont, vfxAssets.bevelButtonSprite, waitOnWorldStart: false);
+
             EditorSceneManager.MarkSceneDirty(menuScene);
             EditorSceneManager.SaveScene(menuScene, MainMenuScenePath);
+        }
+
+        private static Material GetBiomeVolumetricMat(MapId mapId, VisualJuiceSetup.VfxAssets assets)
+        {
+            switch (mapId)
+            {
+                case MapId.RedCanyon: return assets.volumetricBeamCanyonMat;
+                case MapId.PineValley: return assets.volumetricBeamPineMat;
+                default: return assets.volumetricBeamAlpineMat;
+            }
+        }
+
+        private static void PlacePlanarReflectivePatch(
+            string name, Transform parent, MapId biome, float worldZ, Vector2 size, Material mat)
+        {
+            if (mat == null) return;
+            float cx = ProceduralBiomeTerrain.EvaluateCorridorCenterX(biome, worldZ);
+            ProceduralBiomeTerrain.EvaluatePoint(biome, cx, worldZ, out Vector3 pos, out Vector3 normal);
+
+            GameObject patch = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            patch.name = name;
+            patch.transform.SetParent(parent);
+            patch.transform.position = pos + normal * 0.14f;
+            Vector3 upHint = Mathf.Abs(Vector3.Dot(normal, Vector3.forward)) > 0.9f ? Vector3.right : Vector3.forward;
+            // Align quad local +Y to surface normal? Note: Quad local forward is -Z, so rotate X +90 so +Z points down and -Z points UP
+            patch.transform.rotation = Quaternion.LookRotation(Vector3.Cross(Vector3.right, normal).normalized, normal) * Quaternion.Euler(90f, 0f, 0f);
+            patch.transform.localScale = new Vector3(size.x, size.y, 1f);
+
+            Collider col = patch.GetComponent<Collider>();
+            if (col != null) Object.DestroyImmediate(col);
+
+            Renderer rend = patch.GetComponent<Renderer>();
+            if (rend != null)
+            {
+                rend.sharedMaterial = mat;
+                rend.shadowCastingMode = ShadowCastingMode.Off;
+                rend.receiveShadows = false;
+            }
+
+            patch.AddComponent<MobilePlanarReflection>();
+        }
+
+        private static void PlaceVolumetricSunBeams(Transform parent, BiomePalette biome, float centerZ, Material beamMat, int count)
+        {
+            if (beamMat == null) return;
+            Vector3 sunDir = ProceduralHDRISkyGenerator.GetSunDirection(ProceduralHDRISkyGenerator.GetPreset(biome.mapId));
+            Quaternion beamRot = Quaternion.FromToRotation(Vector3.up, sunDir);
+
+            for (int i = 0; i < count; i++)
+            {
+                float z = centerZ + (i - (count - 1) * 0.5f) * 28f;
+                float cx = ProceduralBiomeTerrain.EvaluateCorridorCenterX(biome.mapId, z);
+                float sideX = (i % 2 == 0 ? -1f : 1f) * 8f;
+                ProceduralBiomeTerrain.EvaluatePoint(biome.mapId, cx + sideX, z, out Vector3 surfPos, out _);
+                VisualJuiceSetup.CreateVolumetricBeamCone(
+                    parent,
+                    surfPos + sunDir * 22f,
+                    beamRot,
+                    new Vector3(9.5f, 32f, 9.5f),
+                    beamMat);
+            }
         }
 
         private static void PlaceBiomePropsOnTerrain(
@@ -1313,8 +1537,15 @@ namespace RidersMobile.Editor
             Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 size, Color bgColor, int fontSize)
         {
             GameObject btnGo = CreateUiPanel(name, parent, anchorMin, anchorMax, new Vector2(0.5f, 0.5f), anchoredPos, size, bgColor);
+            if (s_BevelButtonSprite != null)
+            {
+                Image img = btnGo.GetComponent<Image>();
+                img.sprite = s_BevelButtonSprite;
+                img.type = Image.Type.Sliced;
+            }
             Button btn = btnGo.AddComponent<Button>();
             btn.targetGraphic = btnGo.GetComponent<Image>();
+            btnGo.AddComponent<TactileButtonAnimator>();
             Text txt = CreateUiText("Label", btnGo.transform, font, label, fontSize, TextAnchor.MiddleCenter, Color.white,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             txt.raycastTarget = false;

@@ -18,6 +18,9 @@ namespace RidersMobile.Player
         [SerializeField] private ParticleSystem cameraWindStreaks;
         [SerializeField] private ParticleSystem groundSprayParticles;
         [SerializeField] private ParticleSystem gearSwitchBurstParticles;
+        [SerializeField] private ParticleSystem landingShockwaveParticles;
+        [SerializeField] private ParticleSystem hoverVortexParticles;
+        [SerializeField] private ParticleSystem electricArcBurstParticles;
 
         [Header("Hoverboard Glow & Trails")]
         [SerializeField] private Light hoverUnderglowLight;
@@ -37,6 +40,8 @@ namespace RidersMobile.Player
 
         private bool eventsSubscribed;
         private bool wasBoostHeld;
+        private bool wasAirborne;
+        private float peakDownwardSpeed;
         private float startRealtime;
         private readonly RaycastHit[] shadowHits = new RaycastHit[6];
         private MaterialPropertyBlock shadowBlock;
@@ -56,7 +61,10 @@ namespace RidersMobile.Player
             TrailRenderer rightTrail,
             TrailRenderer bikeTrail,
             Transform contactShadow = null,
-            Renderer contactShadowRend = null)
+            Renderer contactShadowRend = null,
+            ParticleSystem landingShockwave = null,
+            ParticleSystem hoverVortex = null,
+            ParticleSystem electricArcBurst = null)
         {
             UnsubscribeEvents();
             playerRb = rb;
@@ -73,6 +81,9 @@ namespace RidersMobile.Player
             bikeTireTrail = bikeTrail;
             vehicleContactShadow = contactShadow;
             vehicleContactShadowRenderer = contactShadowRend;
+            landingShockwaveParticles = landingShockwave;
+            hoverVortexParticles = hoverVortex;
+            electricArcBurstParticles = electricArcBurst;
             SubscribeEvents();
         }
 
@@ -194,28 +205,50 @@ namespace RidersMobile.Player
             }
             wasBoostHeld = isBoosting;
 
+            float qScale = GraphicsQualityManager.Instance != null
+                ? GraphicsQualityManager.Instance.ParticleDensityMultiplier
+                : 1.0f;
+
+            // Track downward velocity while airborne for landing shockwave scaling
+            bool airborne = !isGrounded;
+            if (airborne)
+            {
+                peakDownwardSpeed = Mathf.Max(peakDownwardSpeed, -playerRb.linearVelocity.y);
+            }
+            else if (wasAirborne && peakDownwardSpeed > 4.2f)
+            {
+                EmitLandingShockwave(peakDownwardSpeed, qScale);
+                peakDownwardSpeed = 0f;
+            }
+            wasAirborne = airborne;
+
             // 1. Speed-reactive camera wind streaks
             if (cameraWindStreaks != null)
             {
                 var emission = cameraWindStreaks.emission;
-                float rate = speed > 18f ? Mathf.Lerp(0f, 36f, Mathf.Clamp01((speed - 18f) / 36f)) : 0f;
+                float rate = speed > 18f ? Mathf.Lerp(0f, 40f * qScale, Mathf.Clamp01((speed - 18f) / 36f)) : 0f;
                 emission.rateOverTime = rate;
             }
 
-            // 2. Ground-contact spray particles
+            // 2. Speed- & drift-angle-reactive rooster-tail tire spray
             if (groundSprayParticles != null)
             {
                 var emission = groundSprayParticles.emission;
-                bool emitSpray = isGrounded && speed > 4.5f;
-                float steerBoost = MobileInputManager.Instance != null
-                    ? Mathf.Abs(MobileInputManager.Instance.MoveInput.x) * 16f
+                bool emitSpray = isGrounded && speed > 4.0f;
+                float driftAngle = speed > 2f
+                    ? Mathf.Abs(Vector3.Dot(playerRb.linearVelocity.normalized, transform.right))
                     : 0f;
+                float steerBoost = (MobileInputManager.Instance != null
+                    ? Mathf.Abs(MobileInputManager.Instance.MoveInput.x) * 18f
+                    : 0f) + driftAngle * 42f;
                 emission.rateOverTime = emitSpray
-                    ? Mathf.Clamp(speed * 1.1f + steerBoost, 6f, 65f)
+                    ? Mathf.Clamp((speed * 1.25f + steerBoost) * qScale, 6f, 95f)
                     : 0f;
+                var sprayMain = groundSprayParticles.main;
+                sprayMain.startSpeed = Mathf.Lerp(2.8f, 6.2f, Mathf.Clamp01(speed / 42f + driftAngle * 0.4f));
             }
 
-            // 3. Hoverboard neon underglow + twin thruster trails
+            // 3. Hoverboard neon underglow + twin plasma trails + ground-disturbance vortex
             if (hoverUnderglowLight != null)
             {
                 hoverUnderglowLight.enabled = isHover;
@@ -226,23 +259,38 @@ namespace RidersMobile.Player
                 }
             }
 
+            if (hoverVortexParticles != null)
+            {
+                var vEmission = hoverVortexParticles.emission;
+                vEmission.rateOverTime = (isHover && isGrounded) ? 32f * qScale : 0f;
+            }
+
             if (leftThrusterTrail != null)
             {
-                leftThrusterTrail.emitting = isHover && (speed > 3f || isBoosting);
-                leftThrusterTrail.widthMultiplier = isBoosting ? 0.30f : 0.16f;
+                leftThrusterTrail.emitting = isHover && (speed > 2.5f || isBoosting);
+                leftThrusterTrail.widthMultiplier = isBoosting ? 0.34f : 0.18f;
             }
 
             if (rightThrusterTrail != null)
             {
-                rightThrusterTrail.emitting = isHover && (speed > 3f || isBoosting);
-                rightThrusterTrail.widthMultiplier = isBoosting ? 0.30f : 0.16f;
+                rightThrusterTrail.emitting = isHover && (speed > 2.5f || isBoosting);
+                rightThrusterTrail.widthMultiplier = isBoosting ? 0.34f : 0.18f;
             }
 
             // 4. Bike rear tire carving trail
             if (bikeTireTrail != null)
             {
-                bikeTireTrail.emitting = !isHover && isGrounded && speed > 8f;
+                bikeTireTrail.emitting = !isHover && isGrounded && speed > 7f;
             }
+        }
+
+        private void EmitLandingShockwave(float impactSpeed, float qScale)
+        {
+            if (landingShockwaveParticles == null) return;
+            int count = Mathf.RoundToInt(Mathf.Clamp(impactSpeed * 3.0f, 16f, 56f) * qScale);
+            var main = landingShockwaveParticles.main;
+            main.startSpeed = Mathf.Clamp(impactSpeed * 0.65f, 4.5f, 12.5f);
+            landingShockwaveParticles.Emit(count);
         }
 
         private void LateUpdate()
@@ -335,6 +383,16 @@ namespace RidersMobile.Player
 
             var main = groundSprayParticles.main;
             main.startColor = targetColor;
+            if (landingShockwaveParticles != null)
+            {
+                var lm = landingShockwaveParticles.main;
+                lm.startColor = targetColor;
+            }
+            if (hoverVortexParticles != null)
+            {
+                var vm = hoverVortexParticles.main;
+                vm.startColor = Color.Lerp(targetColor, new Color(0.20f, 0.92f, 1.0f, 0.65f), 0.35f);
+            }
         }
 
         private void HandleGearSwitched(GearType gear)
@@ -351,6 +409,15 @@ namespace RidersMobile.Player
                     ? new Color(1.00f, 0.50f, 0.12f, 0.95f)
                     : new Color(0.14f, 0.92f, 1.00f, 0.95f);
                 gearSwitchBurstParticles.Emit(30);
+            }
+
+            if (electricArcBurstParticles != null)
+            {
+                var arcMain = electricArcBurstParticles.main;
+                arcMain.startColor = gear == GearType.MountainBike
+                    ? new Color(1.00f, 0.68f, 0.18f, 0.95f)
+                    : new Color(0.32f, 0.95f, 1.00f, 0.95f);
+                electricArcBurstParticles.Emit(24);
             }
         }
 

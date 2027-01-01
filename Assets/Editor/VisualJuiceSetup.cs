@@ -1,7 +1,9 @@
 using System.IO;
 using RidersMobile.Audio;
 using RidersMobile.Player;
+using RidersMobile.Rendering;
 using RidersMobile.UI;
+using RidersMobile.VFX;
 using RidersMobile.World;
 using UnityEditor;
 using UnityEngine;
@@ -28,6 +30,15 @@ namespace RidersMobile.Editor
             public Material vfxAlphaMat;
             public Material sunShaftMat;
             public Material contactShadowMat;
+            public Material volumetricBeamAlpineMat;
+            public Material volumetricBeamCanyonMat;
+            public Material volumetricBeamPineMat;
+            public Material planarIceMat;
+            public Material planarWaterMat;
+            public Material planarSlickrockMat;
+            public Material planarShowroomMat;
+            public Sprite bevelButtonSprite;
+            public Sprite sunHaloSprite;
             public VolumeProfile volumeProfile;
             public AssetSwapPalette palette;
             public ScriptableRendererFeature[] ssaoFeatures;
@@ -54,6 +65,29 @@ namespace RidersMobile.Editor
             assets.sunShaftMat = EnsureSunShaftMaterial(
                 $"{MaterialsDir}/Mat_SunShaft.mat", assets.softParticleTex);
             assets.contactShadowMat = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsDir}/Mat_ContactShadowAO.mat");
+            assets.volumetricBeamAlpineMat = EnsureVolumetricBeamMaterial(
+                $"{MaterialsDir}/Mat_VolumetricBeam_Alpine.mat", new Color(0.84f, 0.94f, 1.00f, 0.16f));
+            assets.volumetricBeamCanyonMat = EnsureVolumetricBeamMaterial(
+                $"{MaterialsDir}/Mat_VolumetricBeam_Canyon.mat", new Color(1.00f, 0.74f, 0.44f, 0.22f));
+            assets.volumetricBeamPineMat = EnsureVolumetricBeamMaterial(
+                $"{MaterialsDir}/Mat_VolumetricBeam_Pine.mat", new Color(1.00f, 0.94f, 0.68f, 0.20f));
+
+            assets.planarIceMat = EnsurePlanarReflectiveMaterial(
+                $"{MaterialsDir}/Mat_Planar_GlacialIce.mat", new Color(0.74f, 0.90f, 1.00f, 0.78f),
+                assets.snowNormal, bumpScale: 0.18f, smoothness: 0.95f, minRefl: 0.22f, distortion: 0.016f, edgeSoft: 0.34f);
+            assets.planarWaterMat = EnsurePlanarReflectiveMaterial(
+                $"{MaterialsDir}/Mat_Planar_MountainWater.mat", new Color(0.18f, 0.40f, 0.46f, 0.76f),
+                assets.snowNormal, bumpScale: 0.30f, smoothness: 0.94f, minRefl: 0.16f, distortion: 0.032f, edgeSoft: 0.38f);
+            assets.planarSlickrockMat = EnsurePlanarReflectiveMaterial(
+                $"{MaterialsDir}/Mat_Planar_OasisWash.mat", new Color(0.56f, 0.34f, 0.22f, 0.68f),
+                assets.rockNormal, bumpScale: 0.22f, smoothness: 0.88f, minRefl: 0.18f, distortion: 0.024f, edgeSoft: 0.40f);
+            assets.planarShowroomMat = EnsurePlanarReflectiveMaterial(
+                $"{MaterialsDir}/Mat_Planar_ShowroomFloor.mat", new Color(0.06f, 0.09f, 0.14f, 0.90f),
+                assets.snowNormal, bumpScale: 0.05f, smoothness: 0.97f, minRefl: 0.26f, distortion: 0.008f, edgeSoft: 0.08f);
+
+            assets.bevelButtonSprite = EnsureBevelButtonSprite($"{MaterialsDir}/UI_BevelButton.png");
+            assets.sunHaloSprite = EnsureSunHaloSprite($"{MaterialsDir}/UI_SunHaloShafts.png");
+
             assets.volumeProfile = EnsureMobileVolumeProfile();
             assets.ssaoFeatures = ConfigureMobileSSAO();
 
@@ -139,9 +173,12 @@ namespace RidersMobile.Editor
                 EditorUtility.SetDirty(ssao);
                 rendererData.SetDirty();
                 features.Add(ssao);
+
+                // Also attach Unity 6 RenderGraph RadialSpeedBlurFeature to the same renderer!
+                EnsureRadialSpeedBlurFeature(rendererData);
             }
 
-            // Ensure URP shader prefiltering keeps SSAO DepthNormals / BlueNoise / Low keywords in Android builds
+            // Ensure URP shader prefiltering keeps SSAO DepthNormals / BlueNoise / Low keywords + DepthTexture enabled on Mobile
             string[] rpAssetPaths =
             {
                 "Assets/Settings/Mobile_RPAsset.asset",
@@ -156,11 +193,60 @@ namespace RidersMobile.Editor
                 SetBoolProp(rpSO, "m_PrefilterSSAODepthNormals", false);
                 SetBoolProp(rpSO, "m_PrefilterSSAOBlueNoise", false);
                 SetBoolProp(rpSO, "m_PrefilterSSAOSampleCountLow", false);
+                SetBoolProp(rpSO, "m_RequireDepthTexture", true); // Required for soft depth-faded Volumetric Beams!
                 rpSO.ApplyModifiedPropertiesWithoutUndo();
                 EditorUtility.SetDirty(rp);
             }
 
             return features.ToArray();
+        }
+
+        private static void EnsureRadialSpeedBlurFeature(UniversalRendererData rendererData)
+        {
+            ScriptableRendererFeature blur = null;
+            foreach (ScriptableRendererFeature existing in rendererData.rendererFeatures)
+            {
+                if (existing != null && existing.GetType() == typeof(RadialSpeedBlurFeature))
+                {
+                    blur = existing;
+                    break;
+                }
+            }
+
+            if (blur == null)
+            {
+                blur = ScriptableObject.CreateInstance<RadialSpeedBlurFeature>();
+                blur.name = "RadialSpeedBlurFeature";
+                AssetDatabase.AddObjectToAsset(blur, rendererData);
+
+                SerializedObject rendererSO = new SerializedObject(rendererData);
+                SerializedProperty featList = rendererSO.FindProperty("m_RendererFeatures");
+                SerializedProperty featMap = rendererSO.FindProperty("m_RendererFeatureMap");
+
+                int idx = featList.arraySize;
+                featList.InsertArrayElementAtIndex(idx);
+                featList.GetArrayElementAtIndex(idx).objectReferenceValue = blur;
+
+                if (featMap != null && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(blur, out _, out long localId))
+                {
+                    featMap.InsertArrayElementAtIndex(featMap.arraySize);
+                    featMap.GetArrayElementAtIndex(featMap.arraySize - 1).longValue = localId;
+                }
+
+                rendererSO.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(rendererData);
+            }
+
+            SerializedObject blurSO = new SerializedObject(blur);
+            SetBoolProp(blurSO, "m_Active", true);
+            SerializedProperty shaderProp = blurSO.FindProperty("radialBlurShader");
+            if (shaderProp != null)
+            {
+                shaderProp.objectReferenceValue = Shader.Find("RidersMobile/URP_RadialSpeedBlur");
+            }
+            blurSO.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(blur);
+            rendererData.SetDirty();
         }
 
         private static void SetIntProp(SerializedProperty root, string name, int value)
@@ -350,11 +436,146 @@ namespace RidersMobile.Editor
                 contactShadowTf = shadowQuad.transform;
             }
 
+            // Heavy landing shockwave dust ring
+            ParticleSystem landingShockwave = CreateParticleSystem(
+                "VFX_LandingShockwave", vfxRoot.transform, new Vector3(0f, 0.14f, 0f),
+                assets.vfxAlphaMat, startSize: 0.72f, startLifetime: 0.52f, startSpeed: 7.5f,
+                maxParticles: 64, emissionRate: 0f, shapeType: ParticleSystemShapeType.Circle, coneAngle: 0f);
+            var landShape = landingShockwave.shape;
+            landShape.radius = 0.75f;
+            landShape.rotation = new Vector3(90f, 0f, 0f);
+            var landMain = landingShockwave.main;
+            landMain.simulationSpace = ParticleSystemSimulationSpace.World;
+            landMain.gravityModifier = 0.15f;
+
+            // Hoverboard ground-disturbance dust vortex
+            ParticleSystem hoverVortex = CreateParticleSystem(
+                "VFX_HoverVortex", vfxRoot.transform, new Vector3(0f, 0.10f, 0f),
+                assets.vfxAlphaMat, startSize: 0.42f, startLifetime: 0.45f, startSpeed: 2.6f,
+                maxParticles: 48, emissionRate: 0f, shapeType: ParticleSystemShapeType.Circle, coneAngle: 0f);
+            var hvShape = hoverVortex.shape;
+            hvShape.radius = 0.90f;
+            hvShape.rotation = new Vector3(90f, 0f, 0f);
+            var hvMain = hoverVortex.main;
+            hvMain.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            // Electric arc sparks burst on mid-air gear switch
+            ParticleSystem electricArcBurst = CreateParticleSystem(
+                "VFX_ElectricArcBurst", vfxRoot.transform, new Vector3(0f, 0.95f, 0f),
+                assets.vfxAdditiveMat, startSize: 0.16f, startLifetime: 0.34f, startSpeed: 12.5f,
+                maxParticles: 36, emissionRate: 0f, shapeType: ParticleSystemShapeType.Sphere, coneAngle: 0f);
+            var arcMain = electricArcBurst.main;
+            arcMain.simulationSpace = ParticleSystemSimulationSpace.World;
+            ParticleSystemRenderer arcRend = electricArcBurst.GetComponent<ParticleSystemRenderer>();
+            arcRend.renderMode = ParticleSystemRenderMode.Stretch;
+            arcRend.lengthScale = 3.2f;
+
             VehicleVFXController vfx = playerRig.GetComponent<VehicleVFXController>();
             if (vfx == null) vfx = playerRig.AddComponent<VehicleVFXController>();
             vfx.Configure(playerRb, gearSwitcher, trickSystem, actionCam, streamer,
                 windStreaks, groundSpray, switchBurst, underglow, leftTrail, rightTrail, bikeTrail,
-                contactShadowTf, contactShadowRend);
+                contactShadowTf, contactShadowRend, landingShockwave, hoverVortex, electricArcBurst);
+        }
+
+        public static BiomeParticlesController SetupBiomeParticles(Camera cam, WorldStreamer streamer, VfxAssets assets)
+        {
+            GameObject host = new GameObject("BiomeAmbientParticles");
+            ParticleSystem primary = CreateParticleSystem(
+                "Ambient_Primary", host.transform, Vector3.zero,
+                assets.vfxAlphaMat, startSize: 0.22f, startLifetime: 2.8f, startSpeed: 0.5f,
+                maxParticles: 200, emissionRate: 45f, shapeType: ParticleSystemShapeType.Box, coneAngle: 0f);
+            var pShape = primary.shape;
+            pShape.scale = new Vector3(36f, 18f, 36f);
+            var pMain = primary.main;
+            pMain.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            ParticleSystem wisps = CreateParticleSystem(
+                "Ambient_Wisps", host.transform, new Vector3(0f, -2f, 0f),
+                assets.vfxAlphaMat, startSize: 1.85f, startLifetime: 2.4f, startSpeed: 0.9f,
+                maxParticles: 32, emissionRate: 12f, shapeType: ParticleSystemShapeType.Box, coneAngle: 0f);
+            var wShape = wisps.shape;
+            wShape.scale = new Vector3(34f, 8f, 34f);
+            var wMain = wisps.main;
+            wMain.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            BiomeParticlesController ctrl = host.AddComponent<BiomeParticlesController>();
+            ctrl.Configure(cam != null ? cam.transform : null, streamer, primary, wisps);
+            return ctrl;
+        }
+
+        public static LoadingScreenOverlay BuildLoadingScreenOverlay(Transform canvasTransform, Font uiFont, Sprite bevelSprite, bool waitOnWorldStart)
+        {
+            GameObject root = CreatePanel("LoadingScreenOverlay", canvasTransform,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero, new Color(0.03f, 0.06f, 0.11f, 0.97f));
+            CanvasGroup group = root.AddComponent<CanvasGroup>();
+
+            CreateLabel("LoadingGameTitle", root.transform, uiFont, "RIDERS MOBILE",
+                56, TextAnchor.MiddleCenter, Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 155f), new Vector2(900f, 72f));
+
+            Text mapTitle = CreateLabel("LoadingMapTitle", root.transform, uiFont, "ALPINE PEAKS",
+                32, TextAnchor.MiddleCenter, new Color(0.18f, 0.88f, 1.00f, 1f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 92f), new Vector2(720f, 44f));
+
+            GameObject spinnerGo = CreatePanel("SpinnerEmblem", root.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 16f), new Vector2(54f, 54f), new Color(1.00f, 0.52f, 0.14f, 1f));
+            if (bevelSprite != null)
+            {
+                Image si = spinnerGo.GetComponent<Image>();
+                si.sprite = bevelSprite;
+                si.type = Image.Type.Sliced;
+            }
+
+            GameObject barBg = CreatePanel("ProgressBarBG", root.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -68f), new Vector2(760f, 24f), new Color(0.10f, 0.16f, 0.26f, 1f));
+            GameObject barFill = CreatePanel("ProgressBarFill", barBg.transform,
+                Vector2.zero, Vector2.one, new Vector2(0f, 0.5f),
+                Vector2.zero, Vector2.zero, new Color(0.14f, 0.86f, 1.00f, 1f));
+            Image fillImg = barFill.GetComponent<Image>();
+            fillImg.type = Image.Type.Filled;
+            fillImg.fillMethod = Image.FillMethod.Horizontal;
+            fillImg.fillAmount = 0.05f;
+
+            Text statusText = CreateLabel("LoadingStatus", root.transform, uiFont, "LOADING MOUNTAIN WORLD...",
+                22, TextAnchor.MiddleCenter, new Color(0.86f, 0.92f, 1.00f, 0.92f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -112f), new Vector2(760f, 36f));
+
+            Text tipText = CreateLabel("LoadingTip", root.transform, uiFont,
+                "TIP: Switch between Bike & Hoverboard mid-air for instant slow-mo trick combos.",
+                20, TextAnchor.MiddleCenter, new Color(1.00f, 0.90f, 0.36f, 0.88f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -180f), new Vector2(980f, 40f));
+
+            LoadingScreenOverlay overlay = root.AddComponent<LoadingScreenOverlay>();
+            overlay.Configure(group, root, fillImg, mapTitle, statusText, tipText, spinnerGo.GetComponent<RectTransform>(), waitOnWorldStart);
+            if (!waitOnWorldStart)
+            {
+                group.alpha = 0f;
+                group.blocksRaycasts = false;
+                root.SetActive(false);
+            }
+            return overlay;
+        }
+
+        public static void CreateVolumetricBeamCone(Transform parent, Vector3 pos, Quaternion rot, Vector3 scale, Material mat)
+        {
+            if (mat == null) return;
+            GameObject beam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            beam.name = "VolumetricBeam_Cone";
+            beam.transform.SetParent(parent);
+            beam.transform.SetPositionAndRotation(pos, rot);
+            beam.transform.localScale = scale;
+            Collider col = beam.GetComponent<Collider>();
+            if (col != null) Object.DestroyImmediate(col);
+            Renderer r = beam.GetComponent<Renderer>();
+            if (r != null)
+            {
+                r.sharedMaterial = mat;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
         }
 
         public static void AttachAudioAndHaptics(
@@ -398,7 +619,7 @@ namespace RidersMobile.Editor
 
             GameObject card = CreatePanel("Card", overlay.transform,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(580f, showMainMenuButton ? 608f : 540f),
+                Vector2.zero, new Vector2(580f, showMainMenuButton ? 684f : 614f),
                 new Color(0.08f, 0.12f, 0.20f, 0.96f));
 
             CreateLabel("Title", card.transform, uiFont, "SETTINGS", 34, TextAnchor.MiddleCenter, Color.white,
@@ -417,21 +638,27 @@ namespace RidersMobile.Editor
 
             // Mute toggle
             Button muteBtn = CreateStyledButton("Btn_MuteToggle", "AUDIO: ON", uiFont, card.transform,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -240f), new Vector2(460f, 62f),
-                new Color(0.14f, 0.78f, 0.42f, 0.94f), 24);
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -240f), new Vector2(460f, 58f),
+                new Color(0.14f, 0.78f, 0.42f, 0.94f), 23);
             Text muteLabel = muteBtn.GetComponentInChildren<Text>();
 
             // Haptics toggle
             Button hapticsBtn = CreateStyledButton("Btn_HapticsToggle", "HAPTICS: ON", uiFont, card.transform,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -316f), new Vector2(460f, 62f),
-                new Color(0.14f, 0.78f, 0.42f, 0.94f), 24);
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -310f), new Vector2(460f, 58f),
+                new Color(0.14f, 0.78f, 0.42f, 0.94f), 23);
             Text hapticsLabel = hapticsBtn.GetComponentInChildren<Text>();
 
-            // Graphics Quality (SSAO) toggle
-            Button graphicsBtn = CreateStyledButton("Btn_GraphicsToggle", "GRAPHICS: HIGH (SSAO)", uiFont, card.transform,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -392f), new Vector2(460f, 62f),
+            // Graphics Quality (Ultra / High / Performance) toggle
+            Button graphicsBtn = CreateStyledButton("Btn_GraphicsToggle", "GRAPHICS: HIGH", uiFont, card.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -380f), new Vector2(460f, 58f),
                 new Color(0.14f, 0.78f, 0.42f, 0.94f), 22);
             Text graphicsLabel = graphicsBtn.GetComponentInChildren<Text>();
+
+            // Motion Blur (Off / Low / High) toggle
+            Button blurBtn = CreateStyledButton("Btn_MotionBlurToggle", "MOTION BLUR: HIGH", uiFont, card.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -450f), new Vector2(460f, 58f),
+                new Color(0.14f, 0.78f, 0.42f, 0.94f), 22);
+            Text blurLabel = blurBtn.GetComponentInChildren<Text>();
 
             // Resume button
             Button resumeBtn = CreateStyledButton("Btn_Resume", "RESUME", uiFont, card.transform,
@@ -455,7 +682,8 @@ namespace RidersMobile.Editor
                 muteBtn, muteLabel, muteBtn.GetComponent<Image>(),
                 hapticsBtn, hapticsLabel, hapticsBtn.GetComponent<Image>(),
                 resumeBtn, menuBtn, pauseTimeWhenOpen,
-                graphicsBtn, graphicsLabel, graphicsBtn.GetComponent<Image>());
+                graphicsBtn, graphicsLabel, graphicsBtn.GetComponent<Image>(),
+                blurBtn, blurLabel, blurBtn.GetComponent<Image>());
             return ui;
         }
 
@@ -571,10 +799,177 @@ namespace RidersMobile.Editor
 
                 Vignette vignette = profile.Add<Vignette>(overrides: true);
                 vignette.intensity.value = 0.16f;
-
-                EditorUtility.SetDirty(profile);
             }
+
+            // Remove any broken null entries from previous builds before ensuring MotionBlur sub-asset
+            if (profile.components != null)
+            {
+                for (int i = profile.components.Count - 1; i >= 0; i--)
+                {
+                    if (profile.components[i] == null)
+                    {
+                        profile.components.RemoveAt(i);
+                    }
+                }
+            }
+
+            // Ensure CameraOnly MotionBlur override is persisted as a proper sub-asset inside VolumeProfile
+            if (!profile.TryGet(out MotionBlur mb) || mb == null)
+            {
+                mb = profile.Add<MotionBlur>(overrides: true);
+                AssetDatabase.AddObjectToAsset(mb, profile);
+            }
+            mb.mode.overrideState = true;
+            mb.mode.value = MotionBlurMode.CameraOnly;
+            mb.quality.overrideState = true;
+            mb.quality.value = MotionBlurQuality.Low;
+            mb.clamp.overrideState = true;
+            mb.clamp.value = 0.05f;
+            mb.intensity.overrideState = true;
+            mb.intensity.value = 0f;
+
+            EditorUtility.SetDirty(mb);
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
             return profile;
+        }
+
+        private static Material EnsureVolumetricBeamMaterial(string path, Color beamColor)
+        {
+            Shader shader = Shader.Find("RidersMobile/URP_VolumetricLightBeam")
+                         ?? Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (mat.shader != shader)
+            {
+                mat.shader = shader;
+            }
+
+            if (mat.HasProperty("_BeamColor")) mat.SetColor("_BeamColor", beamColor);
+            if (mat.HasProperty("_FresnelPower")) mat.SetFloat("_FresnelPower", 2.1f);
+            if (mat.HasProperty("_DepthFadeDistance")) mat.SetFloat("_DepthFadeDistance", 5.5f);
+            if (mat.HasProperty("_Intensity")) mat.SetFloat("_Intensity", 1.0f);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static Material EnsurePlanarReflectiveMaterial(
+            string path, Color tint, Texture2D normalMap, float bumpScale,
+            float smoothness, float minRefl, float distortion, float edgeSoft)
+        {
+            Shader shader = Shader.Find("RidersMobile/URP_PlanarReflectiveSurface")
+                         ?? Shader.Find("Universal Render Pipeline/Lit");
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (mat.shader != shader)
+            {
+                mat.shader = shader;
+            }
+
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
+            if (normalMap != null && mat.HasProperty("_BumpMap")) mat.SetTexture("_BumpMap", normalMap);
+            if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", bumpScale);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+            if (mat.HasProperty("_MinReflection")) mat.SetFloat("_MinReflection", minRefl);
+            if (mat.HasProperty("_Distortion")) mat.SetFloat("_Distortion", distortion);
+            if (mat.HasProperty("_EdgeSoftness")) mat.SetFloat("_EdgeSoftness", edgeSoft);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static Sprite EnsureBevelButtonSprite(string path)
+        {
+            const int size = 64;
+            const int radius = 14;
+            if (!File.Exists(path))
+            {
+                Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false);
+                Color[] px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    float ny = y / (float)(size - 1);
+                    for (int x = 0; x < size; x++)
+                    {
+                        float dx = Mathf.Max(0f, Mathf.Abs(x - (size - 1) * 0.5f) - ((size - 1) * 0.5f - radius));
+                        float dy = Mathf.Max(0f, Mathf.Abs(y - (size - 1) * 0.5f) - ((size - 1) * 0.5f - radius));
+                        float d = Mathf.Sqrt(dx * dx + dy * dy);
+                        float alpha = Mathf.Clamp01(radius - d + 0.5f);
+
+                        // Subtle top specular highlight & lower bevel lip for tactile depth
+                        float shade = Mathf.Lerp(0.76f, 1.00f, ny);
+                        if (ny > 0.90f) shade = 1.18f;
+                        else if (ny < 0.12f) shade = 0.62f;
+                        if (d > radius - 2.2f && d <= radius + 0.2f) shade = Mathf.Min(shade + 0.22f, 1.25f);
+
+                        px[y * size + x] = new Color(Mathf.Clamp01(shade), Mathf.Clamp01(shade), Mathf.Clamp01(shade), alpha);
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+
+            TextureImporter imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp != null && (imp.textureType != TextureImporterType.Sprite || imp.spriteBorder.x < 16f))
+            {
+                imp.textureType = TextureImporterType.Sprite;
+                imp.spriteImportMode = SpriteImportMode.Single;
+                imp.spriteBorder = new Vector4(18, 18, 18, 18);
+                imp.mipmapEnabled = false;
+                imp.alphaIsTransparency = true;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        private static Sprite EnsureSunHaloSprite(string path)
+        {
+            const int size = 256;
+            if (!File.Exists(path))
+            {
+                Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false);
+                Color[] px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    float u = (y / (float)(size - 1)) * 2f - 1f;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float v = (x / (float)(size - 1)) * 2f - 1f;
+                        float r = Mathf.Sqrt(u * u + v * v);
+                        float ang = Mathf.Atan2(u, v);
+                        float rays = 0.65f + 0.35f * Mathf.Pow(0.5f + 0.5f * Mathf.Sin(ang * 10f), 2f);
+                        float core = Mathf.Pow(Mathf.Clamp01(1f - r), 2.2f);
+                        float a = core * rays;
+                        px[y * size + x] = new Color(1f, 1f, 1f, a);
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+
+            TextureImporter imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp != null && imp.textureType != TextureImporterType.Sprite)
+            {
+                imp.textureType = TextureImporterType.Sprite;
+                imp.spriteImportMode = SpriteImportMode.Single;
+                imp.mipmapEnabled = false;
+                imp.alphaIsTransparency = true;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
         }
 
         private static Material EnsureParticleMaterial(string path, Texture2D tex, bool additive)
@@ -786,6 +1181,7 @@ namespace RidersMobile.Editor
             GameObject go = CreatePanel(name, parent, anchorMin, anchorMax, new Vector2(0.5f, 0.5f), pos, size, bgColor);
             Button btn = go.AddComponent<Button>();
             btn.targetGraphic = go.GetComponent<Image>();
+            go.AddComponent<TactileButtonAnimator>();
             Text txt = CreateLabel("Label", go.transform, font, label, fontSize, TextAnchor.MiddleCenter, Color.white,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             txt.raycastTarget = false;

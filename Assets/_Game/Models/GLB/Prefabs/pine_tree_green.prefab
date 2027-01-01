@@ -40,10 +40,38 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 8163794772515872486}
     m_Modifications:
+    - target: {fileID: -9046369364398182796, guid: 1917d7b919dd35b4c9aa64c389b8d77d, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a309f4b0fd386ec4398b20b7cea834d8, type: 2}
+    - target: {fileID: -7472787484780061353, guid: 1917d7b919dd35b4c9aa64c389b8d77d, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a309f4b0fd386ec4398b20b7cea834d8, type: 2}
+    - target: {fileID: -2798404004344710853, guid: 1917d7b919dd35b4c9aa64c389b8d77d, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a309f4b0fd386ec4398b20b7cea834d8, type: 2}
+    - target: {fileID: -2330964404873888913, guid: 1917d7b919dd35b4c9aa64c389b8d77d, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 19ba4085973bce847aa2220d880fece1, type: 2}
+    - target: {fileID: 2054126801818281538, guid: 1917d7b919dd35b4c9aa64c389b8d77d, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 19ba4085973bce847aa2220d880fece1, type: 2}
     - target: {fileID: 2466084633212906648, guid: 1917d7b919dd35b4c9aa64c389b8d77d, type: 3}
       propertyPath: m_Name
       value: pine_tree_green_mesh
       objectReference: {fileID: 0}
+    - target: {fileID: 4839711453790295326, guid: 1917d7b919dd35b4c9aa64c389b8d77d, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a309f4b0fd386ec4398b20b7cea834d8, type: 2}
+    - target: {fileID: 5275257207393400218, guid: 1917d7b919dd35b4c9aa64c389b8d77d, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a309f4b0fd386ec4398b20b7cea834d8, type: 2}
     - target: {fileID: 7660441284207769455, guid: 1917d7b919dd35b4c9aa64c389b8d77d, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0.010811329
@@ -84,6 +112,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 9168662189578482508, guid: 1917d7b919dd35b4c9aa64c389b8d77d, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 19ba4085973bce847aa2220d880fece1, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
