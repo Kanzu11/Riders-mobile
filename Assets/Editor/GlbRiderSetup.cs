@@ -105,7 +105,7 @@ namespace RidersMobile.EditorTools
                 Transform oldRider = FindDeep(rigRoot.transform, "rider_character");
                 if (oldRider != null)
                 {
-                    Object.DestroyImmediate(oldRider.gameObject);
+                    UnityEngine.Object.DestroyImmediate(oldRider.gameObject);
                 }
                 GameObject rider = InstantiateChild(
                     riderPrefab, rigRoot.transform, "rider_character");
@@ -170,7 +170,7 @@ namespace RidersMobile.EditorTools
                 }
                 PrefabUtility.SaveAsPrefabAsset(
                     instance, outFolder + "/" + name + ".prefab");
-                Object.DestroyImmediate(instance);
+                UnityEngine.Object.DestroyImmediate(instance);
             }
             AssetDatabase.SaveAssets();
             Debug.Log("[GlbRiderSetup] Environment prefabs built in " + outFolder);
@@ -185,7 +185,7 @@ namespace RidersMobile.EditorTools
         private static AnimatorController BuildRiderController()
         {
             string glbPath = GlbFolder + "/rider_character.glb";
-            Object[] subAssets = AssetDatabase.LoadAllAssetsAtPath(glbPath);
+            UnityEngine.Object[] subAssets = AssetDatabase.LoadAllAssetsAtPath(glbPath);
 
             if (File.Exists(ControllerPath))
             {
@@ -199,7 +199,7 @@ namespace RidersMobile.EditorTools
             foreach (string clipName in RiderClips)
             {
                 AnimationClip clip = null;
-                foreach (Object sub in subAssets)
+                foreach (UnityEngine.Object sub in subAssets)
                 {
                     if (sub is AnimationClip candidate && candidate.name == clipName)
                     {
@@ -250,7 +250,7 @@ namespace RidersMobile.EditorTools
         {
             for (int i = root.childCount - 1; i >= 0; i--)
             {
-                Object.DestroyImmediate(root.GetChild(i).gameObject);
+                UnityEngine.Object.DestroyImmediate(root.GetChild(i).gameObject);
             }
         }
 
