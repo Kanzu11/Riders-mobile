@@ -1,6 +1,9 @@
 # GLB Asset Pack
 
-Models imported by glTFast (com.unity.cloud.gltfast, in Packages/manifest.json):
+Models imported by glTFast (com.unity.cloud.gltfast, in Packages/manifest.json).
+They ship as .glb.b64.partNN text chunks because *.glb is a Git LFS type in this repo;
+GlbRiderSetup decodes them to .glb automatically when Unity opens the
+project, then Unity imports them:
 
 - mountain_bike.glb: rigged, bones Steering, FrontWheel, RearWheel, Crank, Suspension. Clips WheelSpin, Steer, Suspension. Front toward +Z, wheels on Y=0.
 - rider_character.glb: 24-bone rig. Clips Idle, RidePose, Pedal, HoverboardPose, HoverboardBalance, SwitchToHoverboard. Faces +Z, feet on Y=0, 1.82 m tall.

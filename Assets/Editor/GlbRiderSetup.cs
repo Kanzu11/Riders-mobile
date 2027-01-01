@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using RidersMobile.Player;
 using UnityEditor;
@@ -16,17 +17,56 @@ namespace RidersMobile.EditorTools
     /// steering, wheel spin, hoverboard balance, gear switch and airborne
     /// skills are driven from gameplay.
     /// </summary>
+    [InitializeOnLoad]
     public static class GlbRiderSetup
     {
-        private const string GlbFolder = "Assets/_Game/Models/GLB";
-        private const string PlayerRigPath = "Assets/_Game/Prefabs/PlayerRig.prefab";
-        private const string ControllerPath =
-            "Assets/_Game/Models/GLB/RiderAnimator.controller";
-        private static readonly string[] RiderClips =
+        static GlbRiderSetup()
         {
-            "Idle", "RidePose", "Pedal",
-            "HoverboardPose", "HoverboardBalance", "SwitchToHoverboard"
-        };
+            // The .glb files ship as .glb.b64.partNN text chunks because *.glb is a Git
+            // LFS type in this repo and web uploads cannot carry LFS.
+            // Decode any missing model once, then let Unity import it.
+            EditorApplication.delayCall += DecodeMissingModels;
+        }
+
+        private static void DecodeMissingModels()
+        {
+            string folder = Path.Combine(
+                Application.dataPath, "_Game/Models/GLB");
+            if (!Directory.Exists(folder)) return;
+            bool decodedAny = false;
+            foreach (string firstPart in Directory.GetFiles(
+                         folder, "*.glb.b64.part00"))
+            {
+                string glbPath = firstPart.Substring(
+                    0, firstPart.Length - ".b64.part00".Length);
+                if (File.Exists(glbPath)) continue;
+                try
+                {
+                    string base64 = string.Empty;
+                    for (int i = 0; ; i++)
+                    {
+                        string partPath = glbPath + ".b64.part" +
+                                          i.ToString("00");
+                        if (!File.Exists(partPath)) break;
+                        base64 += File.ReadAllText(partPath);
+                    }
+                    File.WriteAllBytes(
+                        glbPath, Convert.FromBase64String(base64));
+                    decodedAny = true;
+                    Debug.Log("[GlbRiderSetup] Decoded " +
+                              Path.GetFileName(glbPath));
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError("[GlbRiderSetup] Decode failed for " +
+                                   glbPath + ": " + ex.Message);
+                }
+            }
+            if (decodedAny)
+            {
+                AssetDatabase.Refresh();
+            }
+        }
 
         [MenuItem("RidersMobile/Setup GLB Rider, Bike And Hoverboard")]
         public static void Setup()
