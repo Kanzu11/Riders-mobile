@@ -1,0 +1,116 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &523288670016346637
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8522766244042509600}
+  m_Layer: 0
+  m_Name: Mixamo_Xbot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8522766244042509600
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 523288670016346637}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 7389048223374731647}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &3400906652027543867
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 8522766244042509600}
+    m_Modifications:
+    - target: {fileID: -6727832332010812470, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 281cabda010263b44be0d03c6399dbd7, type: 2}
+    - target: {fileID: -3910990755373119420, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.96723527
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.96723527
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.96723527
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.00000011920929
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.0031251907
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.016065314
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -3910990755373119420, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6522549114163341542, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 281cabda010263b44be0d03c6399dbd7, type: 2}
+    - target: {fileID: 8771091787928289351, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+      propertyPath: m_Name
+      value: Mixamo_Xbot_mesh
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: -4161369568681901532, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+--- !u!4 &7389048223374731647 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -3910990755373119420, guid: cc1e09bba9361394386cef9fadbd4277, type: 3}
+  m_PrefabInstance: {fileID: 3400906652027543867}
+  m_PrefabAsset: {fileID: 0}

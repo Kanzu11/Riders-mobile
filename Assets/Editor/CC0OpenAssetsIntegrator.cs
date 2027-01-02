@@ -25,6 +25,18 @@ namespace RidersMobile.EditorTools
         public const string PrefabTreeStump = "Assets/_Game/Prefabs/CC0/CC0_TreeStump.prefab";
         public const string PrefabDeadTrunk = "Assets/_Game/Prefabs/CC0/CC0_DeadTrunk.prefab";
         public const string PrefabFern = "Assets/_Game/Prefabs/CC0/CC0_Fern.prefab";
+        public const string PrefabRockFace = "Assets/_Game/Prefabs/CC0/CC0_RockFace.prefab";
+        public const string PrefabCanyonCliff = "Assets/_Game/Prefabs/CC0/CC0_CanyonCliff.prefab";
+        public const string PrefabRockMoss = "Assets/_Game/Prefabs/CC0/CC0_RockMoss.prefab";
+        public const string PrefabRock07 = "Assets/_Game/Prefabs/CC0/CC0_Rock07.prefab";
+        public const string PrefabRock09 = "Assets/_Game/Prefabs/CC0/CC0_Rock09.prefab";
+        public const string PrefabBoulderCanyon03 = "Assets/_Game/Prefabs/CC0/CC0_BoulderCanyon03.prefab";
+        public const string PrefabQuiverTree = "Assets/_Game/Prefabs/CC0/CC0_QuiverTree.prefab";
+        public const string PrefabGrassCluster = "Assets/_Game/Prefabs/CC0/CC0_GrassCluster.prefab";
+        public const string PrefabDryBranches = "Assets/_Game/Prefabs/CC0/CC0_DryBranches.prefab";
+        public const string PrefabStoneFirePit = "Assets/_Game/Prefabs/CC0/CC0_StoneFirePit.prefab";
+        public const string PrefabBarrel = "Assets/_Game/Prefabs/CC0/CC0_Barrel.prefab";
+        public const string PrefabRoadBarrier = "Assets/_Game/Prefabs/CC0/CC0_RoadBarrier.prefab";
 
         [MenuItem("Tools/Integrate CC0 Open Assets")]
         public static void IntegrateAll()
@@ -166,6 +178,7 @@ namespace RidersMobile.EditorTools
                     pi.filterMode = FilterMode.Trilinear;
                     pi.anisoLevel = 8;
                     pi.wrapMode = TextureWrapMode.Repeat;
+                    ApplyAndroidAstc(pi, 1024, isNormal: false);
                     pi.SaveAndReimport();
                 }
                 albedoSmooth = AssetDatabase.LoadAssetAtPath<Texture2D>(packedPath);
@@ -182,6 +195,7 @@ namespace RidersMobile.EditorTools
                     ni.filterMode = FilterMode.Trilinear;
                     ni.anisoLevel = 8;
                     ni.wrapMode = TextureWrapMode.Repeat;
+                    ApplyAndroidAstc(ni, 1024, isNormal: true);
                     ni.SaveAndReimport();
                 }
                 normalMap = AssetDatabase.LoadAssetAtPath<Texture2D>(norPath);
@@ -225,6 +239,20 @@ namespace RidersMobile.EditorTools
             BuildSingleCC0Prefab("tree_stump_01", PrefabTreeStump, isAlphaCutout: false);
             BuildSingleCC0Prefab("dead_tree_trunk_02", PrefabDeadTrunk, isAlphaCutout: false);
             BuildSingleCC0Prefab("fern_02", PrefabFern, isAlphaCutout: true);
+
+            // v1.1.0 Expanded Poly Haven 1K Photogrammetry World Pack
+            BuildSingleCC0Prefab("rock_face_01", PrefabRockFace, isAlphaCutout: false);
+            BuildSingleCC0Prefab("namaqualand_cliff_01", PrefabCanyonCliff, isAlphaCutout: false);
+            BuildSingleCC0Prefab("rock_moss_set_01", PrefabRockMoss, isAlphaCutout: false);
+            BuildSingleCC0Prefab("rock_07", PrefabRock07, isAlphaCutout: false);
+            BuildSingleCC0Prefab("rock_09", PrefabRock09, isAlphaCutout: false);
+            BuildSingleCC0Prefab("namaqualand_boulder_03", PrefabBoulderCanyon03, isAlphaCutout: false);
+            BuildSingleCC0Prefab("quiver_tree_01", PrefabQuiverTree, isAlphaCutout: false);
+            BuildSingleCC0Prefab("grass_medium_01", PrefabGrassCluster, isAlphaCutout: true);
+            BuildSingleCC0Prefab("dry_branches_medium_01", PrefabDryBranches, isAlphaCutout: false);
+            BuildSingleCC0Prefab("stone_fire_pit", PrefabStoneFirePit, isAlphaCutout: false);
+            BuildSingleCC0Prefab("Barrel_01", PrefabBarrel, isAlphaCutout: false);
+            BuildSingleCC0Prefab("concrete_road_barrier", PrefabRoadBarrier, isAlphaCutout: false);
         }
 
         private static void BuildSingleCC0Prefab(string id, string outPrefabPath, bool isAlphaCutout)
@@ -268,6 +296,16 @@ namespace RidersMobile.EditorTools
                 child.transform.position += new Vector3(-b.center.x, -b.min.y, -b.center.z);
             }
 
+            // Auto LODGroup distance culling on small/medium static Poly Haven props (~40% fewer distant verts!)
+            Renderer[] lodRends = wrapper.GetComponentsInChildren<Renderer>(true);
+            if (lodRends.Length > 0 && id != "rock_face_01" && id != "namaqualand_cliff_01")
+            {
+                LODGroup lg = wrapper.AddComponent<LODGroup>();
+                lg.fadeMode = LODFadeMode.None;
+                lg.SetLODs(new[] { new LOD(0.014f, lodRends) });
+                lg.RecalculateBounds();
+            }
+
             PrefabUtility.SaveAsPrefabAsset(wrapper, outPrefabPath);
             UnityEngine.Object.DestroyImmediate(wrapper);
             Debug.Log($"[CC0OpenAssetsIntegrator] Built CC0 3D prefab -> {outPrefabPath}");
@@ -276,10 +314,10 @@ namespace RidersMobile.EditorTools
         private static Material BuildCC0PropMaterial(string id, bool isAlphaCutout)
         {
             string texDir = $"{ModelsDir}/{id}/textures";
-            string diffPath = $"{texDir}/{id}_diff_1k.jpg";
-            string norPath = $"{texDir}/{id}_nor_gl_1k.jpg";
-            string armPath = $"{texDir}/{id}_arm_1k.jpg";
-            string alphaPath = $"{texDir}/{id}_alpha_1k.png";
+            string diffPath = FindBestTex(texDir, $"{id}_diff_1k.jpg", "diff");
+            string norPath = FindBestTex(texDir, $"{id}_nor_gl_1k.jpg", "nor_gl");
+            string armPath = FindBestTex(texDir, $"{id}_arm_1k.jpg", "arm");
+            string alphaPath = FindBestTex(texDir, $"{id}_alpha_1k.png", "alpha");
             string matPath = $"{MaterialsOutDir}/Mat_CC0_{id}.mat";
 
             Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
@@ -325,6 +363,7 @@ namespace RidersMobile.EditorTools
                     bi.alphaIsTransparency = true;
                     bi.alphaSource = TextureImporterAlphaSource.FromInput;
                     bi.maxTextureSize = 1024;
+                    ApplyAndroidAstc(bi, 1024, isNormal: false);
                     bi.SaveAndReimport();
                 }
                 baseTexPath = rgbaOut;
@@ -344,6 +383,7 @@ namespace RidersMobile.EditorTools
                 {
                     ni.textureType = TextureImporterType.NormalMap;
                     ni.maxTextureSize = 1024;
+                    ApplyAndroidAstc(ni, 1024, isNormal: true);
                     ni.SaveAndReimport();
                 }
                 Texture2D nt = AssetDatabase.LoadAssetAtPath<Texture2D>(norPath);
@@ -386,6 +426,7 @@ namespace RidersMobile.EditorTools
                 {
                     mi.sRGBTexture = false;
                     mi.maxTextureSize = 1024;
+                    ApplyAndroidAstc(mi, 1024, isNormal: false);
                     mi.SaveAndReimport();
                 }
                 Texture2D msTex = AssetDatabase.LoadAssetAtPath<Texture2D>(msOut);
@@ -410,6 +451,31 @@ namespace RidersMobile.EditorTools
 
             EditorUtility.SetDirty(mat);
             return mat;
+        }
+
+        private static void ApplyAndroidAstc(TextureImporter imp, int maxSize, bool isNormal)
+        {
+            if (imp == null) return;
+            TextureImporterPlatformSettings android = imp.GetPlatformTextureSettings("Android");
+            android.overridden = true;
+            android.maxTextureSize = maxSize;
+            android.format = isNormal ? TextureImporterFormat.ASTC_5x5 : TextureImporterFormat.ASTC_6x6;
+            imp.SetPlatformTextureSettings(android);
+        }
+
+        private static string FindBestTex(string dir, string preferred, string fallbackToken)
+        {
+            if (File.Exists(preferred)) return preferred;
+            if (!Directory.Exists(dir)) return preferred;
+            foreach (string f in Directory.GetFiles(dir))
+            {
+                string ext = Path.GetExtension(f).ToLowerInvariant();
+                if (ext != ".jpg" && ext != ".png") continue;
+                string bn = Path.GetFileName(f).ToLowerInvariant();
+                if (bn.Contains("metallicsmooth") || bn.Contains("diff_alpha")) continue;
+                if (bn.Contains(fallbackToken)) return f.Replace('\\', '/');
+            }
+            return preferred;
         }
 
         private static Texture2D LoadRawTexture(string path, bool linear)

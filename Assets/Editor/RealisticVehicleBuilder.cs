@@ -25,6 +25,7 @@ namespace RidersMobile.EditorTools
 
         public const string MotoPrefabPath = "Assets/_Game/Prefabs/Vehicle_DirtMoto.prefab";
         public const string AtvPrefabPath = "Assets/_Game/Prefabs/Vehicle_TrailATV.prefab";
+        public const string BikePrefabPath = "Assets/_Game/Prefabs/Vehicle_DownhillMTB.prefab";
 
         private struct VehicleMats
         {
@@ -40,11 +41,14 @@ namespace RidersMobile.EditorTools
             public Material ledWhite;
             public Material tailRed;
             public Material engineMetal;
+            public Material spokeBlur;
         }
 
         private struct VehicleMeshes
         {
             public Mesh motoTire, atvTire, rim, atvRim, disc, spokes;
+            public Mesh mtbTire, mtbRim, mtbDisc, mtbSpokes, mtbCassette, mtbChainring;
+            public Mesh mtbDowntube, mtbToptube, mtbSaddle;
             public Mesh motoTank, motoSaddle, motoFrontFender, motoRearFender, motoCowl, motoHeaderPipe;
             public Mesh atvHood, atvRearFenders, atvSaddle, atvBullbar;
             public Mesh helicalSpring, rearSprocket, driveChain;
@@ -67,6 +71,10 @@ namespace RidersMobile.EditorTools
             GameObject atvPrefab = PrefabUtility.SaveAsPrefabAsset(atvTemp, AtvPrefabPath);
             Object.DestroyImmediate(atvTemp);
 
+            GameObject bikeTemp = BuildDownhillMtbHierarchy("DownhillMTB_Model", m, ms);
+            GameObject bikePrefab = PrefabUtility.SaveAsPrefabAsset(bikeTemp, BikePrefabPath);
+            Object.DestroyImmediate(bikeTemp);
+
             // Wire all 4 realistic vehicles into PlayerRig.prefab
             GameObject rigRoot = PrefabUtility.LoadPrefabContents(PlayerRigPath);
             try
@@ -77,15 +85,25 @@ namespace RidersMobile.EditorTools
                 Transform bikeVisual = FindDeep(rigRoot.transform, "BikeVisual");
                 Transform hoverVisual = FindDeep(rigRoot.transform, "HoverboardVisual");
 
-                // 1. Upgrade BikeVisual with ventilated brake rotors
-                if (bikeVisual != null)
+                // 1. Replace old blob bike with sculpted Pro Carbon Downhill MTB!
+                if (bikeVisual != null && bikePrefab != null)
                 {
-                    Transform frontW = FindDeep(bikeVisual, "FrontWheel");
-                    Transform rearW = FindDeep(bikeVisual, "RearWheel");
-                    if (frontW != null && frontW.Find("BikeDiscRotor_F") == null)
-                        AddMeshChild("BikeDiscRotor_F", frontW, ms.disc, m.brakeSteel, new Vector3(-0.045f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), Vector3.one * 0.78f);
-                    if (rearW != null && rearW.Find("BikeDiscRotor_R") == null)
-                        AddMeshChild("BikeDiscRotor_R", rearW, ms.disc, m.brakeSteel, new Vector3(-0.045f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), Vector3.one * 0.72f);
+                    for (int i = bikeVisual.childCount - 1; i >= 0; i--)
+                    {
+                        Transform ch = bikeVisual.GetChild(i);
+                        if (!ch.name.StartsWith("VFX_")) Object.DestroyImmediate(ch.gameObject);
+                    }
+                    GameObject bikeInst = (GameObject)PrefabUtility.InstantiatePrefab(bikePrefab, bikeVisual);
+                    bikeInst.name = "DownhillMTB_Model";
+                    bikeInst.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    StripColliders(bikeInst);
+
+                    BikeController bc = rigRoot.GetComponent<BikeController>();
+                    if (bc != null)
+                    {
+                        // Pass null for wheels/bars so RiderAnimationDriver drives Steering/Wheels/Crank/Suspension cleanly without Z-rotation conflict
+                        bc.SetVisualReferences(bikeVisual, null, null, null);
+                    }
                 }
 
                 // 2. Upgrade HoverboardVisual with 12.1MB high-poly Hoverboard_Wrapper.prefab
@@ -176,12 +194,79 @@ namespace RidersMobile.EditorTools
                 if (animDriver != null) animDriver.SetExtraVehicleRoots(motoVisual.transform, atvVisual.transform);
 
                 PrefabUtility.SaveAsPrefabAsset(rigRoot, PlayerRigPath);
-                Debug.Log("[RealisticVehicleBuilder] Built spline-lofted DirtMoto & TrailATV (helical springs, curved pipes, sprockets, clear-coat PBR) + MudSnowBuildupController!");
+                Debug.Log("[RealisticVehicleBuilder] Built Pro Carbon Downhill MTB, spline-lofted DirtMoto & TrailATV (helical springs, curved pipes, sprockets, clear-coat PBR) + MudSnowBuildupController!");
             }
             finally
             {
                 PrefabUtility.UnloadPrefabContents(rigRoot);
             }
+        }
+
+        private static GameObject BuildDownhillMtbHierarchy(string rootName, VehicleMats m, VehicleMeshes ms)
+        {
+            GameObject root = new GameObject(rootName);
+
+            // Hydroformed Carbon V-Frame (named BodyFrame_* so all 5 Pro Liveries tint it cleanly!)
+            AddMeshChild("BodyFrame_Downtube", root.transform, ms.mtbDowntube, m.motoRed, Vector3.zero, Quaternion.identity, Vector3.one);
+            AddMeshChild("BodyFrame_Toptube", root.transform, ms.mtbToptube, m.motoRed, Vector3.zero, Quaternion.identity, Vector3.one);
+            AddCylinder("BodyFrame_Headtube", root.transform, new Vector3(0f, 0.79f, 0.43f), new Vector3(0.056f, 0.088f, 0.056f), Quaternion.Euler(-24f, 0f, 0f), m.motoRed);
+            AddCylinder("SeatTube", root.transform, new Vector3(0f, 0.54f, -0.13f), new Vector3(0.040f, 0.21f, 0.040f), Quaternion.Euler(-17f, 0f, 0f), m.frameCarbon);
+            AddCylinder("DropperPost", root.transform, new Vector3(0f, 0.74f, -0.19f), new Vector3(0.031f, 0.085f, 0.031f), Quaternion.Euler(-17f, 0f, 0f), m.goldFork);
+            AddMeshChild("SculptedMtbSaddle", root.transform, ms.mtbSaddle, m.seatLeather, Vector3.zero, Quaternion.identity, Vector3.one);
+
+            // Piggyback Coil Rear Shock (Gold Kashima body + 3D helical spring)
+            AddCylinder("PiggybackShockBody", root.transform, new Vector3(0f, 0.58f, -0.02f), new Vector3(0.028f, 0.13f, 0.028f), Quaternion.Euler(58f, 0f, 0f), m.frameCarbon);
+            AddMeshChild("MtbHelicalSpring", root.transform, ms.helicalSpring, m.goldFork, new Vector3(0f, 0.58f, -0.02f), Quaternion.Euler(58f, 0f, 0f), new Vector3(0.68f, 0.72f, 0.68f));
+
+            // Articulated Rear Suspension Triangle
+            Transform susp = CreateEmpty("Suspension", root.transform, new Vector3(0f, 0.34f, -0.08f)).transform;
+            AddCylinder("ChainstayL", susp, new Vector3(0.072f, 0.015f, -0.26f), new Vector3(0.026f, 0.27f, 0.026f), Quaternion.Euler(86f, -3f, 0f), m.frameCarbon);
+            AddCylinder("ChainstayR", susp, new Vector3(-0.072f, 0.015f, -0.26f), new Vector3(0.026f, 0.27f, 0.026f), Quaternion.Euler(86f, 3f, 0f), m.frameCarbon);
+            AddCylinder("BodyFrame_SeatstayL", susp, new Vector3(0.070f, 0.18f, -0.28f), new Vector3(0.022f, 0.29f, 0.022f), Quaternion.Euler(46f, -4f, 0f), m.motoRed);
+            AddCylinder("BodyFrame_SeatstayR", susp, new Vector3(-0.070f, 0.18f, -0.28f), new Vector3(0.022f, 0.29f, 0.022f), Quaternion.Euler(46f, 4f, 0f), m.motoRed);
+
+            // Drive-side upper & lower chain lines + rear derailleur
+            AddBox("MtbChainUpper", root.transform, new Vector3(0.048f, 0.42f, -0.33f), new Vector3(0.010f, 0.014f, 0.55f), Quaternion.Euler(2f, 0f, 0f), m.brakeSteel);
+            AddBox("MtbChainLower", root.transform, new Vector3(0.048f, 0.29f, -0.33f), new Vector3(0.010f, 0.014f, 0.55f), Quaternion.Euler(-4f, 0f, 0f), m.brakeSteel);
+            AddBox("RearDerailleur", root.transform, new Vector3(0.056f, 0.29f, -0.60f), new Vector3(0.024f, 0.095f, 0.038f), Quaternion.Euler(14f, 0f, 0f), m.frameCarbon);
+
+            // 29" Rear Wheel Pivot (exact X-axis spin in RiderAnimationDriver!)
+            Transform rw = CreateEmpty("RearWheel", root.transform, new Vector3(0f, 0.37f, -0.60f)).transform;
+            AddWheelAssembly(rw, ms.mtbTire, ms.mtbRim, ms.mtbSpokes, ms.mtbDisc, m, discSide: -0.042f, tireScale: Vector3.one);
+            AddMeshChild("RearCassette", rw, ms.mtbCassette, m.alloyRim, new Vector3(0.042f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), Vector3.one);
+
+            // Exact 1:1 Crank Pivot matching RiderAnimationDriver (crankArmRadius=0.165, pedalHalfWidth=0.145)
+            Transform crank = CreateEmpty("Crank", root.transform, new Vector3(0f, 0.33f, -0.06f)).transform;
+            AddCylinder("BBSpindle", crank, Vector3.zero, new Vector3(0.042f, 0.065f, 0.042f), Quaternion.Euler(0f, 0f, 90f), m.alloyRim);
+            AddMeshChild("Chainring", crank, ms.mtbChainring, m.frameCarbon, new Vector3(0.050f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), Vector3.one);
+            AddBox("CrankArmL", crank, new Vector3(0.088f, 0f, 0.082f), new Vector3(0.018f, 0.030f, 0.175f), Quaternion.identity, m.frameCarbon);
+            AddBox("CrankArmR", crank, new Vector3(-0.088f, 0f, -0.082f), new Vector3(0.018f, 0.030f, 0.175f), Quaternion.identity, m.frameCarbon);
+            AddBox("PedalPlatformL", crank, new Vector3(0.142f, 0f, 0.165f), new Vector3(0.098f, 0.020f, 0.105f), Quaternion.identity, m.goldFork);
+            AddBox("PedalPlatformR", crank, new Vector3(-0.142f, 0f, -0.165f), new Vector3(0.098f, 0.020f, 0.105f), Quaternion.identity, m.goldFork);
+
+            // Steering Pivot with Gold Kashima Dual-Crown DH Fork, 800mm Bar & 29" Front Wheel
+            Transform steer = CreateEmpty("Steering", root.transform, new Vector3(0f, 0.80f, 0.43f)).transform;
+            AddBox("ForkCrownUpper", steer, new Vector3(0f, 0.075f, 0.01f), new Vector3(0.19f, 0.024f, 0.075f), Quaternion.Euler(-24f, 0f, 0f), m.frameCarbon);
+            AddBox("ForkCrownLower", steer, new Vector3(0f, -0.085f, 0.075f), new Vector3(0.19f, 0.026f, 0.075f), Quaternion.Euler(-24f, 0f, 0f), m.frameCarbon);
+            AddCylinder("ForkStanchionL", steer, new Vector3(0.076f, -0.12f, 0.085f), new Vector3(0.038f, 0.23f, 0.038f), Quaternion.Euler(-24f, 0f, 0f), m.goldFork);
+            AddCylinder("ForkStanchionR", steer, new Vector3(-0.076f, -0.12f, 0.085f), new Vector3(0.038f, 0.23f, 0.038f), Quaternion.Euler(-24f, 0f, 0f), m.goldFork);
+            AddCylinder("ForkLowerL", steer, new Vector3(0.076f, -0.34f, 0.18f), new Vector3(0.044f, 0.16f, 0.044f), Quaternion.Euler(-24f, 0f, 0f), m.frameCarbon);
+            AddCylinder("ForkLowerR", steer, new Vector3(-0.076f, -0.34f, 0.18f), new Vector3(0.044f, 0.16f, 0.044f), Quaternion.Euler(-24f, 0f, 0f), m.frameCarbon);
+            AddBox("ForkArch", steer, new Vector3(0f, -0.22f, 0.17f), new Vector3(0.17f, 0.026f, 0.032f), Quaternion.Euler(-24f, 0f, 0f), m.frameCarbon);
+            AddBox("DirectStem", steer, new Vector3(0f, 0.105f, -0.015f), new Vector3(0.056f, 0.034f, 0.085f), Quaternion.identity, m.alloyRim);
+            AddCylinder("Handlebar", steer, new Vector3(0f, 0.12f, -0.045f), new Vector3(0.026f, 0.39f, 0.026f), Quaternion.Euler(0f, 0f, 90f), m.frameCarbon);
+            AddCylinder("GripMeshL", steer, new Vector3(0.35f, 0.12f, -0.055f), new Vector3(0.035f, 0.068f, 0.035f), Quaternion.Euler(0f, 0f, 90f), m.tireRubber);
+            AddCylinder("GripMeshR", steer, new Vector3(-0.35f, 0.12f, -0.055f), new Vector3(0.035f, 0.068f, 0.035f), Quaternion.Euler(0f, 0f, 90f), m.tireRubber);
+            AddBox("BrakeLeverL", steer, new Vector3(0.24f, 0.105f, 0.015f), new Vector3(0.075f, 0.014f, 0.018f), Quaternion.Euler(0f, -18f, 0f), m.alloyRim);
+            AddBox("BrakeLeverR", steer, new Vector3(-0.24f, 0.105f, 0.015f), new Vector3(0.075f, 0.014f, 0.018f), Quaternion.Euler(0f, 18f, 0f), m.alloyRim);
+            CreateEmpty("GripL", steer, new Vector3(0.32f, 0.12f, -0.055f));
+            CreateEmpty("GripR", steer, new Vector3(-0.32f, 0.12f, -0.055f));
+
+            Transform fw = CreateEmpty("FrontWheel", steer, new Vector3(0f, -0.43f, 0.21f)).transform;
+            AddWheelAssembly(fw, ms.mtbTire, ms.mtbRim, ms.mtbSpokes, ms.mtbDisc, m, discSide: -0.042f, tireScale: Vector3.one);
+
+            AttachSpokeBlurController(root);
+            return root;
         }
 
         private static GameObject BuildDirtMotoHierarchy(string rootName, VehicleMats m, VehicleMeshes ms)
@@ -251,6 +336,7 @@ namespace RidersMobile.EditorTools
             AddWheelAssembly(rw, ms.motoTire, ms.rim, ms.spokes, ms.disc, m, discSide: -0.068f, tireScale: new Vector3(1.22f, 1.0f, 1.0f));
             AddMeshChild("RearSprocket", rw, ms.rearSprocket, m.alloyRim, new Vector3(0.10f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), Vector3.one);
 
+            AttachSpokeBlurController(root);
             return root;
         }
 
@@ -321,6 +407,35 @@ namespace RidersMobile.EditorTools
                 atvRim = EnsureCylinderMesh("Mesh_AtvRim", 0.145f, 0.185f, 24),
                 disc = EnsureCylinderMesh("Mesh_DiscRotor", 0.135f, 0.012f, 24),
                 spokes = EnsureSpokesMesh("Mesh_WireSpokes", 0.032f, 0.205f, 16),
+
+                // Pro 29" Downhill MTB meshes
+                mtbTire = EnsureTorusTireMesh("Mesh_MtbKnobbyTire", 0.315f, 0.044f, 32, 0.012f, 0.92f),
+                mtbRim = EnsureCylinderMesh("Mesh_MtbRim", 0.278f, 0.036f, 28),
+                mtbDisc = EnsureCylinderMesh("Mesh_MtbDisc203", 0.105f, 0.006f, 24),
+                mtbSpokes = EnsureSpokesMesh("Mesh_MtbSpokes", 0.032f, 0.276f, 24),
+                mtbCassette = EnsureCylinderMesh("Mesh_MtbCassette12", 0.075f, 0.024f, 20),
+                mtbChainring = EnsureCylinderMesh("Mesh_MtbChainring", 0.082f, 0.008f, 22),
+                mtbDowntube = BuildLoftedBodyMesh("Mesh_MtbCarbonDowntube", new[]
+                {
+                    new Vector4(0f, 0.33f, -0.06f, 0.038f),
+                    new Vector4(0f, 0.45f,  0.10f, 0.042f),
+                    new Vector4(0f, 0.61f,  0.27f, 0.040f),
+                    new Vector4(0f, 0.77f,  0.42f, 0.034f)
+                }, new[] { 0.040f, 0.048f, 0.044f, 0.036f }, roundPow: 0.72f),
+                mtbToptube = BuildLoftedBodyMesh("Mesh_MtbCarbonToptube", new[]
+                {
+                    new Vector4(0f, 0.67f, -0.18f, 0.026f),
+                    new Vector4(0f, 0.73f,  0.02f, 0.031f),
+                    new Vector4(0f, 0.79f,  0.24f, 0.033f),
+                    new Vector4(0f, 0.82f,  0.41f, 0.030f)
+                }, new[] { 0.024f, 0.028f, 0.030f, 0.028f }, roundPow: 0.72f),
+                mtbSaddle = BuildLoftedBodyMesh("Mesh_MtbErgonomicSaddle", new[]
+                {
+                    new Vector4(0f, 0.82f, -0.34f, 0.066f),
+                    new Vector4(0f, 0.82f, -0.24f, 0.062f),
+                    new Vector4(0f, 0.82f, -0.16f, 0.034f),
+                    new Vector4(0f, 0.82f, -0.08f, 0.022f)
+                }, new[] { 0.020f, 0.022f, 0.018f, 0.012f }, roundPow: 0.65f),
 
                 // Smooth spline-lofted sculpted bodywork
                 motoTank = BuildLoftedBodyMesh("Mesh_MotoFuelTank", new[]
@@ -532,8 +647,29 @@ namespace RidersMobile.EditorTools
         {
             AddMeshChild("Tire", wheelPivot, tireMesh, m.tireRubber, Vector3.zero, Quaternion.identity, tireScale);
             AddMeshChild("Rim", wheelPivot, rimMesh, m.alloyRim, Vector3.zero, Quaternion.Euler(0f, 0f, 90f), new Vector3(1f, tireScale.x, 1f));
-            if (!atvMode) AddMeshChild("Spokes", wheelPivot, spokeMesh, m.brakeSteel, Vector3.zero, Quaternion.identity, Vector3.one);
+            if (!atvMode)
+            {
+                AddMeshChild("Spokes", wheelPivot, spokeMesh, m.brakeSteel, Vector3.zero, Quaternion.identity, Vector3.one);
+                if (m.spokeBlur != null)
+                {
+                    AddMeshChild("SpokeBlurDisc", wheelPivot, discMesh, m.spokeBlur, Vector3.zero, Quaternion.Euler(0f, 0f, 90f), new Vector3(1.65f, 0.32f, 1.65f));
+                }
+            }
             AddMeshChild("BrakeDisc", wheelPivot, discMesh, m.brakeSteel, new Vector3(discSide, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), atvMode ? Vector3.one * 0.85f : Vector3.one);
+        }
+
+        private static void AttachSpokeBlurController(GameObject root)
+        {
+            var discs = new List<Renderer>();
+            foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.gameObject.name == "SpokeBlurDisc") discs.Add(r);
+            }
+            if (discs.Count > 0)
+            {
+                WheelSpokeBlurController ctrl = root.AddComponent<WheelSpokeBlurController>();
+                ctrl.Configure(null, discs.ToArray());
+            }
         }
 
         private static VehicleMats EnsureMaterials()
@@ -551,7 +687,8 @@ namespace RidersMobile.EditorTools
                 seatLeather = CreatePbrMat("Mat_Veh_SeatLeather", new Color(0.13f, 0.13f, 0.14f), 0.26f, 0.0f),
                 ledWhite = CreatePbrMat("Mat_Veh_LEDWhite", Color.white, 0.90f, 0.1f, new Color(1.0f, 0.98f, 0.92f) * 4.5f),
                 tailRed = CreatePbrMat("Mat_Veh_TailRed", new Color(1f, 0.08f, 0.05f), 0.8f, 0f, new Color(1f, 0.06f, 0.04f) * 3.5f),
-                engineMetal = CreatePbrMat("Mat_Veh_EngineMetal", new Color(0.32f, 0.34f, 0.37f), 0.64f, 0.88f)
+                engineMetal = CreatePbrMat("Mat_Veh_EngineMetal", new Color(0.32f, 0.34f, 0.37f), 0.64f, 0.88f),
+                spokeBlur = CreateSpokeBlurMat()
             };
             SetClearCoat(mats.motoRed, 0.70f, 0.92f);
             SetClearCoat(mats.atvOrange, 0.55f, 0.86f);
@@ -566,6 +703,28 @@ namespace RidersMobile.EditorTools
                 m.SetFloat("_ClearCoatSmoothness", smooth);
                 EditorUtility.SetDirty(m);
             }
+        }
+
+        private static Material CreateSpokeBlurMat()
+        {
+            string path = $"{VehiclesMatDir}/Mat_Veh_SpokeBlur.mat";
+            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null) { mat = new Material(urpLit) { name = "Mat_Veh_SpokeBlur" }; AssetDatabase.CreateAsset(mat, path); }
+            else if (mat.shader != urpLit) mat.shader = urpLit;
+
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.82f, 0.86f, 0.92f, 0.0f));
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.92f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.88f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         private static Material CreatePbrMat(string name, Color color, float smoothness, float metallic, Color? emission = null)

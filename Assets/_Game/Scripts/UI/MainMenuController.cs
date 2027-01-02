@@ -30,6 +30,8 @@ namespace RidersMobile.UI
         [SerializeField] private Text liveryNameText;
         [SerializeField] private Button[] liverySwatchButtons;
         [SerializeField] private Image[] liverySwatchRings;
+        [SerializeField] private Button cycleRiderButton;
+        [SerializeField] private Text cycleRiderLabel;
 
         [Header("Gear Showcase Selector (4 Vehicles)")]
         [SerializeField] private Button bikeGearButton;
@@ -152,6 +154,35 @@ namespace RidersMobile.UI
             liveryNameText = liveryLbl;
             liverySwatchButtons = swatchBtns;
             liverySwatchRings = swatchRings;
+        }
+
+        public void ConfigureRiderSelector(Button riderBtn, Text riderLbl)
+        {
+            cycleRiderButton = riderBtn;
+            cycleRiderLabel = riderLbl;
+            if (cycleRiderButton != null)
+            {
+                cycleRiderButton.onClick.RemoveAllListeners();
+                cycleRiderButton.onClick.AddListener(CycleRiderCharacter);
+            }
+            RefreshRiderLabel();
+        }
+
+        private void CycleRiderCharacter()
+        {
+            int next = (GameSessionConfig.SelectedRiderIndex + 1) % 4;
+            GameSessionConfig.SelectedRiderIndex = next;
+            showcaseCamera?.ApplyRiderIndexToShowroom(next);
+            showcaseCamera?.NotifyShowroomPunch();
+            RefreshRiderLabel();
+        }
+
+        private void RefreshRiderLabel()
+        {
+            if (cycleRiderLabel != null)
+            {
+                cycleRiderLabel.text = $"RIDER: {GameSessionConfig.GetRiderDisplayName(GameSessionConfig.SelectedRiderIndex)}  ⟳";
+            }
         }
 
         private void BindButtons()

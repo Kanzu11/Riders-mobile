@@ -49,7 +49,7 @@ namespace RidersMobile.World
                 case MapId.RedCanyon:
                     return new SpineProfile
                     {
-                        summitY = 180f,
+                        summitY = 340f,
                         summitSlopeTan = Mathf.Tan(8f * Mathf.Deg2Rad),
                         upperSlopeTan = Mathf.Tan(20.5f * Mathf.Deg2Rad),
                         midSlopeTan = Mathf.Tan(21.5f * Mathf.Deg2Rad),
@@ -68,7 +68,7 @@ namespace RidersMobile.World
                 case MapId.PineValley:
                     return new SpineProfile
                     {
-                        summitY = 180f,
+                        summitY = 340f,
                         summitSlopeTan = Mathf.Tan(7.5f * Mathf.Deg2Rad),
                         upperSlopeTan = Mathf.Tan(18.5f * Mathf.Deg2Rad),
                         midSlopeTan = Mathf.Tan(19.5f * Mathf.Deg2Rad),
@@ -87,7 +87,7 @@ namespace RidersMobile.World
                 default: // AlpinePeaks
                     return new SpineProfile
                     {
-                        summitY = 180f,
+                        summitY = 340f,
                         summitSlopeTan = Mathf.Tan(8f * Mathf.Deg2Rad),
                         upperSlopeTan = Mathf.Tan(19.5f * Mathf.Deg2Rad),
                         midSlopeTan = Mathf.Tan(21.0f * Mathf.Deg2Rad),
@@ -274,17 +274,19 @@ namespace RidersMobile.World
             float lipBump1 = Mathf.Exp(-Mathf.Pow((worldZ - (Cliff1LipZ - 1.5f)) / 10f, 2f)) * (1f - SmoothStep(14f, 30f, Mathf.Abs(worldX))) * 1.45f;
             float lipBump2 = Mathf.Exp(-Mathf.Pow((worldZ - (Cliff2LipZ - 1.5f)) / 11f, 2f)) * (1f - SmoothStep(16f, 34f, Mathf.Abs(worldX))) * 1.75f;
 
-            float heroY = baseY + heroHeight + lipBump1 + lipBump2;
+            // Flanking towering valley walls strictly outside the 3 playable trail corridors
+            float flankRise = SmoothStep(185f, 300f, Mathf.Abs(worldX)) * (biome == MapId.PineValley ? 105f : 145f);
+            float heroY = baseY + heroHeight + lipBump1 + lipBump2 + flankRise;
             if (outerBlend <= 0.0001f)
             {
                 return heroY;
             }
 
-            // True 360° Omnidirectional Mountain Range beyond hero zone (gentle rideable slopes in all directions!)
-            float omniMacro = (FbmPerlin(worldX * 0.0018f + p.seedX * 0.5f, worldZ * 0.0018f + p.seedZ * 0.5f, 3) - 0.45f) * 86f;
-            float omniRidge = SmoothRidged(worldX * 0.0029f + p.seedZ, worldZ * 0.0029f + p.seedX, 3) * 34f;
-            float omniValleys = Mathf.Sin(worldX * 0.0052f + p.seedX) * Mathf.Cos(worldZ * 0.0046f + p.seedZ) * 18f;
-            float omniHeight = baseY + omniMacro + omniRidge + omniValleys + macroHills * 0.72f;
+            // True 360° Omnidirectional Super-High Mountain Range beyond hero zone!
+            float omniMacro = (FbmPerlin(worldX * 0.0018f + p.seedX * 0.5f, worldZ * 0.0018f + p.seedZ * 0.5f, 3) - 0.36f) * 195f;
+            float omniRidge = SmoothRidged(worldX * 0.0029f + p.seedZ, worldZ * 0.0029f + p.seedX, 3) * 110f;
+            float omniValleys = Mathf.Sin(worldX * 0.0052f + p.seedX) * Mathf.Cos(worldZ * 0.0046f + p.seedZ) * 26f;
+            float omniHeight = baseY + omniMacro + omniRidge + omniValleys + macroHills * 0.85f + flankRise;
             return Mathf.Lerp(heroY, omniHeight, outerBlend);
         }
 

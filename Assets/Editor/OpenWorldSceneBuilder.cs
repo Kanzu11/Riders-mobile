@@ -65,13 +65,14 @@ namespace RidersMobile.Editor
             // Ensure base PlayerRig prefab, AppIcon, and Android 13 PlayerSettings are built first
             PrototypeSceneBuilder.BuildPrototypeScene();
 
-            // Explicitly enforce v1.0.0 / versionCode 11
-            PlayerSettings.bundleVersion = "1.0.0";
-            PlayerSettings.Android.bundleVersionCode = 11;
+            // Explicitly enforce v1.1.0 / versionCode 12
+            PlayerSettings.bundleVersion = "1.1.0";
+            PlayerSettings.Android.bundleVersionCode = 12;
 
             // Wire rigged GLB bike, +Z hoverboard, animated rider_character & environment prefabs
             RidersMobile.EditorTools.GlbRiderSetup.Setup();
             RidersMobile.EditorTools.GlbRiderSetup.BuildEnvironmentPrefabs();
+            RidersMobile.EditorTools.MixamoCharacterIntegrator.IntegrateAll();
             RidersMobile.EditorTools.RealisticVehicleBuilder.BuildAndWireAllVehiclesIntoPlayerRig();
             RidersMobile.EditorTools.DenseFoliageAssetBuilder.EnsureAll();
 
@@ -249,7 +250,7 @@ namespace RidersMobile.Editor
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            Debug.Log($"[OpenWorldSceneBuilder] Built v1.0.0 Flagship Edition: Real Field Audio, Radial Speedo/Compass HUD, Flow State, Mass Rush Mode, Flare Gates & Career Liveries ({buildScenes.Count} scenes).");
+            Debug.Log($"[OpenWorldSceneBuilder] Built v1.1.0 Summit Legends Edition: Fixed Switcher, Pro Carbon DH MTB, Super-High Peaks, Poly Haven 3D World & Mixamo Riders/Spectators ({buildScenes.Count} scenes).");
         }
 
         private static MapWorldDefinition BuildBiomeChunks(
@@ -267,8 +268,8 @@ namespace RidersMobile.Editor
                 skyboxMaterial = biome.skyboxMat,
                 fogColor = biome.fogColor,
                 fogStartDistance = 160f,
-                fogEndDistance = 640f,
-                fogDensity = biome.fogDensity,
+                fogEndDistance = 1200f,
+                fogDensity = biome.fogDensity * 0.68f,
                 sunEulerAngles = biome.sunEulerAngles,
                 sunLightColor = biome.sunColor,
                 sunIntensity = biome.sunIntensity,
@@ -294,6 +295,7 @@ namespace RidersMobile.Editor
 
                 PlaceBiomePropsOnTerrain("UpperProps", root.transform, zStart + 14f, zEnd - 10f, 15f, biome, vfxAssets.contactShadowMat, seedOffset: 10);
                 RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildSummitLodge(root.transform, biome.mapId);
+                PlaceSummitCampfireAndProps(root.transform, biome.mapId, vfxAssets.vfxAdditiveMat);
                 RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildRidgeFlareGate(root.transform, biome.mapId, -10.5f, 88f, vfxAssets.vfxAlphaMat);
                 if (biome.mapId != MapId.RedCanyon)
                 {
@@ -329,6 +331,7 @@ namespace RidersMobile.Editor
                     width: 22f, lipBoost: 1.55f, zeroFriction, vfxAssets.contactShadowMat);
 
                 PlaceBiomePropsOnTerrain("MidProps", root.transform, ProceduralBiomeTerrain.Cliff1LandZ + 10f, zEnd - 10f, 16f, biome, vfxAssets.contactShadowMat, seedOffset: 40);
+                PlaceGiantFlankingCliffs(root.transform, biome.mapId, ProceduralBiomeTerrain.Cliff1LipZ + 4f, seed: 1);
                 RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildBiomeTowerLandmark(root.transform, biome.mapId);
                 RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildRidgeFlareGate(root.transform, biome.mapId, 11.0f, 296f, vfxAssets.vfxAlphaMat);
                 if (biome.mapId != MapId.RedCanyon)
@@ -369,6 +372,7 @@ namespace RidersMobile.Editor
                     width: 26f, lipBoost: 1.95f, zeroFriction, vfxAssets.contactShadowMat);
 
                 CreateBiomeLandmarkArch(root.transform, lipPos + new Vector3(0f, -6f, 20f), biome);
+                PlaceGiantFlankingCliffs(root.transform, biome.mapId, ProceduralBiomeTerrain.Cliff2LipZ + 6f, seed: 2);
                 PlaceBiomePropsOnTerrain("FlowProps", root.transform, ProceduralBiomeTerrain.Cliff2LandZ + 12f, zEnd - 14f, 24f, biome, vfxAssets.contactShadowMat, seedOffset: 70);
                 RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildRidgeFlareGate(root.transform, biome.mapId, -11.0f, 496f, vfxAssets.vfxAlphaMat);
 
@@ -403,6 +407,7 @@ namespace RidersMobile.Editor
                 PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_7_FINISH", root.transform, 706f, 36f, 7, false, true, matCheckpoint);
 
                 PlaceBiomePropsOnTerrain("ValleyProps", root.transform, zStart + 20f, zEnd - 18f, 28f, biome, vfxAssets.contactShadowMat, seedOffset: 100);
+                PlaceFinishArenaBarriers(root.transform, biome.mapId);
                 RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildRidgeFlareGate(root.transform, biome.mapId, 10.5f, 658f, vfxAssets.vfxAlphaMat);
 
                 // Finish bowl planar reflective showcase patch
@@ -561,7 +566,7 @@ namespace RidersMobile.Editor
             cam.clearFlags = skyAssets.alpineSkybox != null ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
             cam.backgroundColor = initialPreset.horizonColor;
             cam.nearClipPlane = 0.3f;
-            cam.farClipPlane = 1200f;
+            cam.farClipPlane = 3800f;
             cam.fieldOfView = 62f;
             camGo.AddComponent<AudioListener>();
             camGo.AddComponent<UniversalAdditionalCameraData>();
@@ -601,6 +606,18 @@ namespace RidersMobile.Editor
 
             // WorldStreamer & CheckpointSystem
             GameObject systemsGo = new GameObject("WorldSystems");
+            // One-shot zero-runtime-cost HDR Biome Reflection Probe (renders ONLY on load / biome switch!)
+            GameObject rpGo = new GameObject("BiomeReflectionProbe");
+            rpGo.transform.position = coreSpawnSurf + Vector3.up * 6f;
+            ReflectionProbe rp = rpGo.AddComponent<ReflectionProbe>();
+            rp.mode = ReflectionProbeMode.Realtime;
+            rp.refreshMode = ReflectionProbeRefreshMode.OnAwake;
+            rp.timeSlicingMode = ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
+            rp.resolution = 128;
+            rp.hdr = true;
+            rp.shadowDistance = 0f;
+            rp.size = new Vector3(2800f, 1800f, 2800f);
+
             WorldStreamer streamer = systemsGo.AddComponent<WorldStreamer>();
             streamer.Configure(playerRig.transform, playerRb, gearSwitcher, trickSystem, sun, cam, mapDefinitions);
 
@@ -637,16 +654,45 @@ namespace RidersMobile.Editor
 
             systemsGo.AddComponent<DynamicWeatherController>();
 
+            // Attach Mixamo Rider Character Switcher on PlayerRig
+            GameObject[] mixamoCharPrefabs =
+            {
+                AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.MixamoCharacterIntegrator.PrefabMichelle),
+                AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.MixamoCharacterIntegrator.PrefabSoldier),
+                AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.MixamoCharacterIntegrator.PrefabXbot)
+            };
+            RiderCharacterSwitcher riderSwitcher = playerRig.GetComponent<RiderCharacterSwitcher>() ?? playerRig.AddComponent<RiderCharacterSwitcher>();
+            Transform defaultRiderTf = playerRig.transform.Find("rider_character");
+            riderSwitcher.Configure(defaultRiderTf != null ? defaultRiderTf.gameObject : null, mixamoCharPrefabs, playerRig.GetComponent<RiderAnimationDriver>());
+
+            // Colossal 360° Super-High Mountain Horizon Ring (+550m..+1480m peaks!)
+            RidersMobile.EditorTools.SuperHighMountainRangeBuilder.BuildInActiveScene(
+                playerRig.transform, streamer,
+                AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsDir}/Mat_Terrain_AlpinePeaks.mat"),
+                AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsDir}/Mat_Terrain_RedCanyon.mat"),
+                AssetDatabase.LoadAssetAtPath<Material>($"{MaterialsDir}/Mat_Terrain_PineValley.mat"));
+
             AIRivalRidersManager rivalsMgr = systemsGo.AddComponent<AIRivalRidersManager>();
             rivalsMgr.Configure(
                 playerRig.transform, streamer,
                 AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.RealisticVehicleBuilder.MotoPrefabPath),
-                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/mountain_bike.glb"),
+                AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.RealisticVehicleBuilder.BikePrefabPath),
                 AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.RealisticVehicleBuilder.AtvPrefabPath),
                 AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Imported/Hoverboard_Wrapper.prefab"),
                 AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/rider_character.glb"),
                 AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/_Game/Models/GLB/RiderAnimator.controller"),
                 AssetDatabase.LoadAssetAtPath<Material>(RidersMobile.EditorTools.GlbRiderSetup.HeroRiderMatPath));
+            rivalsMgr.SetRivalCharacterPrefabs(new[]
+            {
+                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/rider_character.glb"),
+                mixamoCharPrefabs[0], mixamoCharPrefabs[1], mixamoCharPrefabs[2]
+            });
+
+            // Animated cheering Mixamo Spectators at Summit Lodge, Jump Ridges & Finish Bowl
+            SpectatorCrowdManager crowdMgr = systemsGo.AddComponent<SpectatorCrowdManager>();
+            crowdMgr.Configure(
+                playerRig.transform, streamer, mixamoCharPrefabs,
+                AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(RidersMobile.EditorTools.MixamoCharacterIntegrator.SpectatorControllerPath));
 
             // Low-consumption 360° omnidirectional infinite mountain ring buffer
             InfiniteMountainStreamer infStreamer = systemsGo.AddComponent<InfiniteMountainStreamer>();
@@ -1033,23 +1079,34 @@ namespace RidersMobile.Editor
                 vfxAssets.volumetricBeamAlpineMat);
 
             // Load GLBs, Vehicle Prefabs & Hero PBR materials DIRECTLY by path
-            GameObject directBikeGlb = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/mountain_bike.glb");
+            GameObject directBikePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.RealisticVehicleBuilder.BikePrefabPath);
             GameObject directHoverPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Imported/Hoverboard_Wrapper.prefab")
                                         ?? AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/Prefabs/hoverboard_oriented.prefab");
             GameObject directMotoPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.RealisticVehicleBuilder.MotoPrefabPath);
             GameObject directAtvPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.RealisticVehicleBuilder.AtvPrefabPath);
             GameObject directRiderGlb = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/rider_character.glb");
-            Material heroBikeMat = AssetDatabase.LoadAssetAtPath<Material>(RidersMobile.EditorTools.GlbRiderSetup.HeroBikeMatPath);
             Material heroRiderMat = AssetDatabase.LoadAssetAtPath<Material>(RidersMobile.EditorTools.GlbRiderSetup.HeroRiderMatPath);
             RuntimeAnimatorController rCtrl = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/_Game/Models/GLB/RiderAnimator.controller");
 
-            // Scenic 3D Alpine Mountain Vista + Pine Forest framing the panoramic HDRI horizon!
+            // Scenic 3D Super-High Alpine Mountain Vista + Pine Forest framing the panoramic HDRI horizon!
             BuildShowroomMountainVista(biomes[0].terrainMat, vfxAssets.contactShadowMat);
 
-            // 1. SOLO CENTER-STAGE Carbon DH Bike + Rider Rig
+            // One-shot zero-runtime-cost Showroom HDR Reflection Probe for crisp vehicle clear-coat reflections!
+            GameObject menuRpGo = new GameObject("BiomeReflectionProbe");
+            menuRpGo.transform.position = stageRoot.transform.position + Vector3.up * 1.4f;
+            ReflectionProbe menuRp = menuRpGo.AddComponent<ReflectionProbe>();
+            menuRp.mode = ReflectionProbeMode.Realtime;
+            menuRp.refreshMode = ReflectionProbeRefreshMode.OnAwake;
+            menuRp.timeSlicingMode = ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
+            menuRp.resolution = 128;
+            menuRp.hdr = true;
+            menuRp.shadowDistance = 0f;
+            menuRp.size = new Vector3(40f, 20f, 40f);
+
+            // 1. SOLO CENTER-STAGE Pro Carbon Downhill MTB + Rider Rig
             GameObject bikeShowcase = BuildShowroomRig(
                 "BikeShowcase", turntable.transform, new Vector3(0f, 0.02f, 0f), 142f,
-                directBikeGlb, "mountain_bike", heroBikeMat, directRiderGlb, heroRiderMat, rCtrl,
+                directBikePrefab, "DownhillMTB_Model", null, directRiderGlb, heroRiderMat, rCtrl,
                 GearType.MountainBike, 1f);
             bikeShowcase.SetActive(false);
 
@@ -1100,6 +1157,7 @@ namespace RidersMobile.Editor
             cam.clearFlags = skyAssets.alpineSkybox != null ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.50f, 0.72f, 0.94f, 1f);
             cam.fieldOfView = 38f;
+            cam.farClipPlane = 3800f;
             camGo.transform.position = stageRoot.transform.position + new Vector3(0.32f, 2.02f, -2.55f);
             camGo.transform.LookAt(bikeFocus.transform.position);
             camGo.AddComponent<AudioListener>();
@@ -1259,6 +1317,12 @@ namespace RidersMobile.Editor
                 new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(18f, -54f), new Vector2(-36f, -108f));
             contractsText.horizontalOverflow = HorizontalWrapMode.Wrap;
 
+            // Rider Character Selector Button (cycles Pro Freerider + 3 Mixamo-rigged characters!)
+            Button cycleRiderBtn = CreateStandardButton("Btn_CycleRider", "RIDER: PRO FREERIDER  ⟳", uiFont, menuSafe.transform,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-214f, 370f), new Vector2(360f, 44f),
+                new Color(0.08f, 0.14f, 0.24f, 0.88f), 16);
+            Text cycleRiderLbl = cycleRiderBtn.GetComponentInChildren<Text>();
+
             // Bottom-Right 5-Swatch Pro Livery Picker (directly above VehicleSpecCard)
             GameObject liveryCard = CreateUiPanel("LiveryPickerCard", menuSafe.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
@@ -1322,6 +1386,7 @@ namespace RidersMobile.Editor
                 massRushBtn, massRushBtn.GetComponent<Image>(),
                 careerRankText, careerXpFill, contractsText,
                 liveryNameText, swatchBtns, swatchRings);
+            controller.ConfigureRiderSelector(cycleRiderBtn, cycleRiderLbl);
 
             AttachCinemaSunFlareOverlay(canvasGo.transform, cam, keyLight, vfxAssets);
 
@@ -1555,6 +1620,15 @@ namespace RidersMobile.Editor
 
             WindClothDriver wind = rig.AddComponent<WindClothDriver>();
             wind.Configure(null, rTf, demoBreeze: true);
+
+            GameObject[] mixamoCharPrefabs =
+            {
+                AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.MixamoCharacterIntegrator.PrefabMichelle),
+                AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.MixamoCharacterIntegrator.PrefabSoldier),
+                AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.MixamoCharacterIntegrator.PrefabXbot)
+            };
+            RiderCharacterSwitcher rsw = rig.AddComponent<RiderCharacterSwitcher>();
+            rsw.Configure(rTf != null ? rTf.gameObject : null, mixamoCharPrefabs, demo);
             return rig;
         }
 
@@ -1574,10 +1648,11 @@ namespace RidersMobile.Editor
                 {
                     float tc = c / (float)cols;
                     float ang = Mathf.Lerp(-88f, 88f, tc) * Mathf.Deg2Rad;
-                    float rad = Mathf.Lerp(14f, 128f, tr);
+                    float rad = Mathf.Lerp(18f, 480f, tr);
                     float x = Mathf.Sin(ang) * rad;
                     float z = Mathf.Cos(ang) * rad;
-                    float h = -1.2f + tr * tr * 22f + Mathf.PerlinNoise(x * 0.045f + 9f, z * 0.045f + 3f) * (18f * tr);
+                    float spire = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(ang * 4.5f + 0.4f)), 2.0f) * 140f * tr;
+                    float h = -1.6f + tr * tr * 220f + spire + Mathf.PerlinNoise(x * 0.012f + 9f, z * 0.012f + 3f) * (150f * tr);
                     verts[idx] = new Vector3(x, h, z);
                     float rock = Mathf.Clamp01(tr * 0.9f);
                     colors[idx] = new Color(1f - rock * 0.55f, rock * 0.55f, 0f, 0.9f);
@@ -1765,6 +1840,96 @@ namespace RidersMobile.Editor
             }
         }
 
+        private static void PlaceSummitCampfireAndProps(Transform parent, MapId biome, Material fireParticleMat)
+        {
+            var pitPf = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabStoneFirePit);
+            var barrelPf = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabBarrel);
+            if (pitPf != null)
+            {
+                ProceduralBiomeTerrain.EvaluatePoint(biome, -14.5f, 5.2f, out Vector3 gp, out _);
+                GameObject pit = InstantiateScaledPropReturn(pitPf, parent, gp, Quaternion.identity, 2.1f, false);
+                if (fireParticleMat != null)
+                {
+                    GameObject fGo = new GameObject("Campfire_Flames");
+                    fGo.transform.SetParent(pit.transform, false);
+                    fGo.transform.position = gp + Vector3.up * 0.35f;
+                    ParticleSystem ps = fGo.AddComponent<ParticleSystem>();
+                    var main = ps.main;
+                    main.loop = true; main.playOnAwake = true;
+                    main.startLifetime = 0.85f; main.startSpeed = 1.9f; main.startSize = 0.55f;
+                    main.startColor = new Color(1.0f, 0.48f, 0.12f, 0.85f);
+                    main.maxParticles = 24;
+                    var em = ps.emission; em.rateOverTime = 16f;
+                    var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 18f; sh.radius = 0.32f;
+                    var pr = ps.GetComponent<ParticleSystemRenderer>();
+                    pr.sharedMaterial = fireParticleMat; pr.shadowCastingMode = ShadowCastingMode.Off;
+
+                    Light fLight = fGo.AddComponent<Light>();
+                    fLight.type = LightType.Point; fLight.color = new Color(1f, 0.55f, 0.22f);
+                    fLight.intensity = 6.5f; fLight.range = 14f; fLight.shadows = LightShadows.None;
+
+                    fGo.AddComponent<AudioSource>();
+                    fGo.AddComponent<RidersMobile.Audio.WorldSpatialAudioEmitter>().Configure(
+                        RidersMobile.Audio.SpatialEmitterKind.FlareSizzle, volume: 0.38f, maxDist: 36f, doppler: 0.2f);
+                }
+            }
+            if (barrelPf != null)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    ProceduralBiomeTerrain.EvaluatePoint(biome, -19.2f + i * 1.1f, 0.5f + (i % 2) * 0.9f, out Vector3 bp, out _);
+                    InstantiateScaledProp(barrelPf, parent, bp, Quaternion.Euler(0f, i * 67f, 0f), 1.1f, isHeightBased: true);
+                }
+            }
+        }
+
+        private static void PlaceGiantFlankingCliffs(Transform parent, MapId biome, float worldZ, int seed)
+        {
+            string pfPath = biome == MapId.RedCanyon
+                ? RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabCanyonCliff
+                : RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabRockFace;
+            GameObject cliffPf = AssetDatabase.LoadAssetAtPath<GameObject>(pfPath);
+            if (cliffPf == null) return;
+
+            float cx = ProceduralBiomeTerrain.EvaluateCorridorCenterX(biome, worldZ);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = cx + side * (58f + (seed % 2) * 14f);
+                ProceduralBiomeTerrain.EvaluatePoint(biome, x, worldZ, out Vector3 gp, out _);
+                InstantiateScaledProp(cliffPf, parent, gp + Vector3.down * 4f,
+                    Quaternion.Euler(0f, side < 0 ? 78f : -82f, 0f), 36f + (seed * 6f), isHeightBased: false);
+            }
+        }
+
+        private static void PlaceFinishArenaBarriers(Transform parent, MapId biome)
+        {
+            var barPf = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabRoadBarrier);
+            if (barPf == null) return;
+            for (float z = 694f; z <= 718f; z += 6f)
+            {
+                float cx = ProceduralBiomeTerrain.EvaluateCorridorCenterX(biome, z);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    ProceduralBiomeTerrain.EvaluatePoint(biome, cx + side * 18.2f, z, out Vector3 gp, out _);
+                    InstantiateScaledProp(barPf, parent, gp, Quaternion.Euler(0f, 90f, 0f), 3.6f, isHeightBased: false);
+                }
+            }
+        }
+
+        private static GameObject InstantiateScaledPropReturn(GameObject prefab, Transform parent, Vector3 pos, Quaternion rot, float targetSize, bool isHeightBased)
+        {
+            GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+            inst.transform.SetPositionAndRotation(pos, rot);
+            if (TryComputePropBounds(inst, out Bounds b))
+            {
+                float currentDim = isHeightBased ? b.size.y : Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
+                if (currentDim > 0.01f) inst.transform.localScale *= (targetSize / currentDim);
+                if (TryComputePropBounds(inst, out Bounds scaledB))
+                    inst.transform.position += new Vector3(0f, pos.y - scaledB.min.y, 0f);
+            }
+            return inst;
+        }
+
         private static void PlaceSingleBiomeProp(Transform parent, Vector3 pos, Vector3 normal, BiomePalette biome, Material contactShadowMat, int seed)
         {
             string glbPrefabs = "Assets/_Game/Models/GLB/Prefabs";
@@ -1781,21 +1946,30 @@ namespace RidersMobile.Editor
                 GameObject cc0Trunk = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabDeadTrunk);
                 GameObject cc0Fern = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabFern);
 
-                int mod = seed % 7;
+                GameObject cc0RockMoss = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabRockMoss);
+                GameObject cc0Rock07 = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabRock07);
+                GameObject cc0Branches = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabDryBranches);
+                GameObject cc0Grass = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabGrassCluster);
+
+                int mod = seed % 11;
                 GameObject chosen = (mod == 0 && cc0Boulder != null) ? cc0Boulder
                                   : (mod == 2 && cc0Stump != null) ? cc0Stump
                                   : (mod == 4 && cc0Trunk != null) ? cc0Trunk
                                   : (mod == 6 && cc0Fern != null) ? cc0Fern
+                                  : (mod == 7 && cc0RockMoss != null) ? cc0RockMoss
+                                  : (mod == 8 && cc0Rock07 != null) ? cc0Rock07
+                                  : (mod == 9 && cc0Branches != null) ? cc0Branches
+                                  : (mod == 10 && cc0Grass != null) ? cc0Grass
                                   : greenTree;
                 if (chosen != null)
                 {
-                    float targetSize = chosen == cc0Boulder ? 4.8f * scaleVar
+                    float targetSize = (chosen == cc0Boulder || chosen == cc0RockMoss || chosen == cc0Rock07) ? 4.8f * scaleVar
                                      : chosen == cc0Stump ? 1.8f * scaleVar
-                                     : chosen == cc0Trunk ? 4.5f * scaleVar
-                                     : chosen == cc0Fern ? 1.6f * scaleVar
+                                     : (chosen == cc0Trunk || chosen == cc0Branches) ? 4.2f * scaleVar
+                                     : (chosen == cc0Fern || chosen == cc0Grass) ? 1.7f * scaleVar
                                      : 10.5f * scaleVar;
                     InstantiateScaledProp(chosen, parent, embedPos, randYaw, targetSize, isHeightBased: chosen == greenTree);
-                    float shadowSize = chosen == cc0Fern ? 1.8f * scaleVar : targetSize * 0.85f;
+                    float shadowSize = (chosen == cc0Fern || chosen == cc0Grass) ? 1.6f * scaleVar : targetSize * 0.85f;
                     PlaceContactShadowQuad(parent, pos, normal, new Vector2(shadowSize, shadowSize), contactShadowMat);
                     return;
                 }
@@ -1809,13 +1983,20 @@ namespace RidersMobile.Editor
             {
                 GameObject cc0CanyonRock = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabBoulderCanyon)
                                         ?? AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/rock_canyon.prefab");
+                GameObject cc0Boulder03 = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabBoulderCanyon03);
+                GameObject cc0Quiver = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabQuiverTree);
                 GameObject cc0Trunk = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabDeadTrunk);
-                GameObject canyonRock = (seed % 5 == 0 && cc0Trunk != null) ? cc0Trunk : cc0CanyonRock;
+                int cmod = seed % 7;
+                GameObject canyonRock = (cmod == 1 && cc0Quiver != null) ? cc0Quiver
+                                      : (cmod == 3 && cc0Boulder03 != null) ? cc0Boulder03
+                                      : (cmod == 5 && cc0Trunk != null) ? cc0Trunk
+                                      : cc0CanyonRock;
                 if (canyonRock != null)
                 {
-                    float targetSize = (canyonRock == cc0Trunk ? 4.2f : (seed % 2 == 0 ? 7.8f : 5.2f)) * scaleVar;
-                    InstantiateScaledProp(canyonRock, parent, embedPos, randYaw, targetSize, isHeightBased: false);
-                    float shadowSize = targetSize * 1.05f;
+                    float targetSize = canyonRock == cc0Quiver ? 7.2f * scaleVar
+                                     : (canyonRock == cc0Trunk ? 4.2f : (seed % 2 == 0 ? 7.8f : 5.2f)) * scaleVar;
+                    InstantiateScaledProp(canyonRock, parent, embedPos, randYaw, targetSize, isHeightBased: canyonRock == cc0Quiver);
+                    float shadowSize = targetSize * 0.95f;
                     PlaceContactShadowQuad(parent, pos, normal, new Vector2(shadowSize, shadowSize), contactShadowMat);
                     return;
                 }
@@ -1829,8 +2010,10 @@ namespace RidersMobile.Editor
                 GameObject snowyTree = AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/pine_tree_snowy.prefab");
                 GameObject cc0AlpineRock = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabBoulderAlpine)
                                         ?? AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/rock_alpine.prefab");
+                GameObject cc0Rock09 = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabRock09);
                 GameObject cc0Stump = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabTreeStump);
-                GameObject chosen = (seed % 3 == 0 && cc0AlpineRock != null) ? cc0AlpineRock
+                GameObject chosen = (seed % 5 == 0 && cc0Rock09 != null) ? cc0Rock09
+                                  : (seed % 3 == 0 && cc0AlpineRock != null) ? cc0AlpineRock
                                   : (seed % 7 == 1 && cc0Stump != null) ? cc0Stump
                                   : snowyTree;
                 if (chosen != null)

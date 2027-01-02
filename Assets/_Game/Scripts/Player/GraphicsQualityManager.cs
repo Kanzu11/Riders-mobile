@@ -153,6 +153,34 @@ namespace RidersMobile.Player
             }
         }
 
+        private float avgFrameDt = 1f / 60f;
+        private float dynamicRenderScale = 1.0f;
+        private float nextGovCheckTime;
+
+        private void Update()
+        {
+            if (QualityTier != GraphicsQualityTier.High || Time.timeScale < 0.5f) return;
+            float dt = Time.unscaledDeltaTime;
+            if (dt > 0.25f) return;
+            avgFrameDt = Mathf.Lerp(avgFrameDt, dt, 0.05f);
+            if (Time.unscaledTime < nextGovCheckTime) return;
+            nextGovCheckTime = Time.unscaledTime + 0.6f;
+
+            UniversalRenderPipelineAsset rp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (rp == null) return;
+
+            if (avgFrameDt > 1f / 52f && dynamicRenderScale > 0.85f)
+            {
+                dynamicRenderScale = Mathf.Max(0.85f, dynamicRenderScale - 0.05f);
+                rp.renderScale = dynamicRenderScale;
+            }
+            else if (avgFrameDt < 1f / 57.5f && dynamicRenderScale < 1.0f)
+            {
+                dynamicRenderScale = Mathf.Min(1.0f, dynamicRenderScale + 0.05f);
+                rp.renderScale = dynamicRenderScale;
+            }
+        }
+
         private void ApplyQuality()
         {
             bool enableSsao = QualityTier != GraphicsQualityTier.Performance;

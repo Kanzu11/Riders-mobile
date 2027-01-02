@@ -196,6 +196,16 @@ namespace RidersMobile.UI
             if (atvShowcaseRig != null) CareerProgressionManager.ApplyLiveryToRig(atvShowcaseRig, liveryIndex);
         }
 
+        public void ApplyRiderIndexToShowroom(int riderIndex)
+        {
+            foreach (GameObject rig in new[] { bikeShowcaseRig, hoverShowcaseRig, motoShowcaseRig, atvShowcaseRig })
+            {
+                if (rig == null) continue;
+                RiderCharacterSwitcher sw = rig.GetComponent<RiderCharacterSwitcher>();
+                if (sw != null) sw.ApplyRiderIndex(riderIndex);
+            }
+        }
+
         private void LateUpdate()
         {
             HandlePointerDrag();

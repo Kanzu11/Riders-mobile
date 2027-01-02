@@ -41,7 +41,7 @@ namespace RidersMobile.UI
 
         [Header("Slow-Mo Tuning")]
         [SerializeField] private float wheelSlowMoScale = 0.10f;
-        [SerializeField] private float dragThresholdPx = 38f;
+        [SerializeField] private float dragThresholdPx = 32f;
         [SerializeField] private float idleAutoCloseSec = 5.0f;
 
         public bool IsOpen { get; private set; }
@@ -49,6 +49,7 @@ namespace RidersMobile.UI
         private GearType hoveredGear = GearType.DirtMoto;
         private float openedRealtime;
         private float lastInteractRealtime;
+        private float lastToggleRealtime = -999f;
         private Vector2 pressStartPos;
         private bool triggerHeld;
         private bool triggerBound;
@@ -131,9 +132,10 @@ namespace RidersMobile.UI
             {
                 OpenWheel();
             }
-            else
+            else if (Time.unscaledTime - openedRealtime > 0.18f)
             {
-                lastInteractRealtime = Time.unscaledTime;
+                GearType next = (GearType)(((int)hoveredGear + 1) % 4);
+                SelectAndClose(next);
             }
         }
 
@@ -148,7 +150,7 @@ namespace RidersMobile.UI
             float heldDuration = Time.unscaledTime - openedRealtime;
 
             // Hold-Drag-Release flick selection!
-            if (dragDelta.magnitude >= dragThresholdPx && heldDuration >= 0.14f)
+            if (dragDelta.magnitude >= dragThresholdPx && heldDuration >= 0.10f)
             {
                 hoveredGear = ResolveGearFromDirection(dragDelta);
                 SelectAndClose(hoveredGear);
@@ -157,6 +159,8 @@ namespace RidersMobile.UI
 
         public void ToggleFromShortcut()
         {
+            if (Time.unscaledTime - lastToggleRealtime < 0.12f) return;
+            lastToggleRealtime = Time.unscaledTime;
             if (IsOpen) CloseWheel(applySelected: false);
             else OpenWheel();
         }
@@ -167,6 +171,7 @@ namespace RidersMobile.UI
             IsOpen = true;
             openedRealtime = Time.unscaledTime;
             lastInteractRealtime = openedRealtime;
+            lastToggleRealtime = openedRealtime;
             hoveredGear = gearSwitcher != null ? gearSwitcher.CurrentGear : GearType.DirtMoto;
 
             if (wheelRoot != null) wheelRoot.SetActive(true);

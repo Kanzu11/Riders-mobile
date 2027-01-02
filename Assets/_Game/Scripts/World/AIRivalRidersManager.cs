@@ -28,8 +28,11 @@ namespace RidersMobile.World
         [SerializeField] private GameObject atvPrefab;
         [SerializeField] private GameObject hoverPrefab;
         [SerializeField] private GameObject riderPrefab;
+        [SerializeField] private GameObject[] rivalCharacterPrefabs;
         [SerializeField] private RuntimeAnimatorController riderController;
         [SerializeField] private Material riderMaterial;
+
+        public void SetRivalCharacterPrefabs(GameObject[] prefabs) => rivalCharacterPrefabs = prefabs;
 
         private sealed class RivalAgent
         {
@@ -216,10 +219,14 @@ namespace RidersMobile.World
 
                 Transform riderTf = null;
                 Animator rAnim = null;
-                if (riderPrefab != null)
+                GameObject chosenRiderPf = (rivalCharacterPrefabs != null && rivalCharacterPrefabs.Length > 0 && rivalCharacterPrefabs[i % rivalCharacterPrefabs.Length] != null)
+                    ? rivalCharacterPrefabs[i % rivalCharacterPrefabs.Length]
+                    : riderPrefab;
+                bool isMixamo = chosenRiderPf != null && chosenRiderPf != riderPrefab;
+                if (chosenRiderPf != null)
                 {
-                    GameObject r = Instantiate(riderPrefab, root.transform);
-                    r.name = "rider_character";
+                    GameObject r = Instantiate(chosenRiderPf, root.transform);
+                    r.name = isMixamo ? "ActiveMixamoRider" : "rider_character";
                     r.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                     foreach (Collider c in r.GetComponentsInChildren<Collider>(true)) Destroy(c);
 
@@ -227,16 +234,24 @@ namespace RidersMobile.World
                     mpb.SetColor("_BaseColor", TeamTints[i % TeamTints.Length]);
                     foreach (Renderer ren in r.GetComponentsInChildren<Renderer>(true))
                     {
-                        if (riderMaterial != null) ren.sharedMaterial = riderMaterial;
+                        if (!isMixamo && riderMaterial != null) ren.sharedMaterial = riderMaterial;
                         ren.SetPropertyBlock(mpb);
                     }
                     riderTf = r.transform;
                     rAnim = r.GetComponentInChildren<Animator>(true);
-                    if (rAnim != null && riderController != null)
+                    if (rAnim != null)
                     {
-                        rAnim.runtimeAnimatorController = riderController;
-                        rAnim.applyRootMotion = false;
-                        rAnim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                        if (!isMixamo && riderController != null)
+                        {
+                            rAnim.runtimeAnimatorController = riderController;
+                            rAnim.applyRootMotion = false;
+                            rAnim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                        }
+                        else if (isMixamo)
+                        {
+                            rAnim.enabled = false;
+                            rAnim = null;
+                        }
                     }
                 }
 

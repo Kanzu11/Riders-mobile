@@ -11,6 +11,8 @@ Shader "RidersMobile/URP_FoliageSSS"
         _SSSScale ("SSS Scale", Range(0, 2)) = 0.95
         _WindSway ("Wind Sway Amplitude", Range(0, 0.5)) = 0.12
         _WindSpeed ("Wind Speed", Float) = 1.8
+        _UseAlphaClip ("Use Alpha Clip", Float) = 0.0
+        _Cutoff ("Alpha Cutoff", Range(0, 1)) = 0.35
     }
 
     SubShader
@@ -36,6 +38,8 @@ Shader "RidersMobile/URP_FoliageSSS"
             half _SSSScale;
             half _WindSway;
             float _WindSpeed;
+            half _UseAlphaClip;
+            half _Cutoff;
         CBUFFER_END
 
         float3 ApplyWindSway(float3 positionOS)
@@ -121,6 +125,7 @@ Shader "RidersMobile/URP_FoliageSSS"
                 half3 normalWS = SafeNormalize(input.normalWS * facing);
                 half3 viewDirWS = SafeNormalize(GetWorldSpaceViewDir(input.positionWS));
                 half4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
+                if (_UseAlphaClip > 0.5h) clip(tex.a - _Cutoff);
                 half3 albedo = tex.rgb * _BaseColor.rgb;
 
                 Light mainLight = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
@@ -143,7 +148,11 @@ Shader "RidersMobile/URP_FoliageSSS"
 
                 half3 indirect = SampleSH(normalWS) * albedo;
                 half3 color = directLit + indirect + mainLight.color * spec + sssColor;
-                color = MixFog(color, input.fogFactor);
+                float camDistF = distance(input.positionWS, _WorldSpaceCameraPos);
+                half vMist = exp(-max(0.0h, (half)(input.positionWS.y - 75.0)) * 0.013h);
+                half dMist = (1.0h - exp(-(half)camDistF * 0.0018h)) * lerp(0.25h, 0.90h, vMist);
+                color = lerp(color, unity_FogColor.rgb, saturate(dMist * 0.62h));
+                color = MixFog(color, lerp(1.0, input.fogFactor, vMist * 0.65 + 0.35));
                 return half4(color, 1.0h);
             }
             ENDHLSL

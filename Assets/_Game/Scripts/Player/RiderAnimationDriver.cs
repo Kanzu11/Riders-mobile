@@ -185,23 +185,33 @@ namespace RidersMobile.Player
 
             if (riderRoot != null)
             {
-                hipsBone = FindDeep(riderRoot, "Hips");
-                chestBone = FindDeep(riderRoot, "Chest");
-                leftUpperLeg = FindDeep(riderRoot, "LeftUpperLeg");
-                leftLowerLeg = FindDeep(riderRoot, "LeftLowerLeg");
-                leftFoot = FindDeep(riderRoot, "LeftFoot");
-                leftToe = FindDeep(riderRoot, "LeftToe");
-                rightUpperLeg = FindDeep(riderRoot, "RightUpperLeg");
-                rightLowerLeg = FindDeep(riderRoot, "RightLowerLeg");
-                rightFoot = FindDeep(riderRoot, "RightFoot");
-                rightToe = FindDeep(riderRoot, "RightToe");
-                leftUpperArm = FindDeep(riderRoot, "LeftUpperArm");
-                leftLowerArm = FindDeep(riderRoot, "LeftLowerArm");
-                leftHand = FindDeep(riderRoot, "LeftHand");
-                rightUpperArm = FindDeep(riderRoot, "RightUpperArm");
-                rightLowerArm = FindDeep(riderRoot, "RightLowerArm");
-                rightHand = FindDeep(riderRoot, "RightHand");
+                hipsBone = FindBoneAny(riderRoot, "Hips", "mixamorig:Hips");
+                chestBone = FindBoneAny(riderRoot, "Chest", "Spine2", "mixamorig:Spine2", "Spine1");
+                leftUpperLeg = FindBoneAny(riderRoot, "LeftUpperLeg", "LeftUpLeg", "mixamorig:LeftUpLeg");
+                leftLowerLeg = FindBoneAny(riderRoot, "LeftLowerLeg", "LeftLeg", "mixamorig:LeftLeg");
+                leftFoot = FindBoneAny(riderRoot, "LeftFoot", "mixamorig:LeftFoot");
+                leftToe = FindBoneAny(riderRoot, "LeftToe", "LeftToeBase", "mixamorig:LeftToeBase");
+                rightUpperLeg = FindBoneAny(riderRoot, "RightUpperLeg", "RightUpLeg", "mixamorig:RightUpLeg");
+                rightLowerLeg = FindBoneAny(riderRoot, "RightLowerLeg", "RightLeg", "mixamorig:RightLeg");
+                rightFoot = FindBoneAny(riderRoot, "RightFoot", "mixamorig:RightFoot");
+                rightToe = FindBoneAny(riderRoot, "RightToe", "RightToeBase", "mixamorig:RightToeBase");
+                leftUpperArm = FindBoneAny(riderRoot, "LeftUpperArm", "LeftArm", "mixamorig:LeftArm");
+                leftLowerArm = FindBoneAny(riderRoot, "LeftLowerArm", "LeftForeArm", "mixamorig:LeftForeArm");
+                leftHand = FindBoneAny(riderRoot, "LeftHand", "mixamorig:LeftHand");
+                rightUpperArm = FindBoneAny(riderRoot, "RightUpperArm", "RightArm", "mixamorig:RightArm");
+                rightLowerArm = FindBoneAny(riderRoot, "RightLowerArm", "RightForeArm", "mixamorig:RightForeArm");
+                rightHand = FindBoneAny(riderRoot, "RightHand", "mixamorig:RightHand");
             }
+        }
+
+        public void RebindRiderCharacter(Transform newRiderRoot, Animator newAnim)
+        {
+            riderRoot = newRiderRoot;
+            riderAnimator = newAnim;
+            bindPoseCached = false;
+            currentClip = string.Empty;
+            AutoFindReferences();
+            CacheBindPose();
         }
 
         private void CacheBindPose()
@@ -463,7 +473,8 @@ namespace RidersMobile.Player
 
             if (hipsBone != null)
             {
-                hipsBone.localPosition = new Vector3(0f, hipY + spineSpringPos, hipZ);
+                // World-space hip placement works identically at 1.0 OR Mixamo 0.01 Armature scales!
+                hipsBone.position = vehRoot.TransformPoint(new Vector3(0f, hipY + spineSpringPos, hipZ));
             }
 
             if (pegL != null)
@@ -491,16 +502,17 @@ namespace RidersMobile.Player
             Vector3 bikeUp = bikeVisualRoot.up;
             Vector3 bikeRight = bikeVisualRoot.right;
 
-            // Seat rider cleanly above the saddle with subtle athletic cadence bob
+            // Seat rider cleanly above the saddle in world-space (works safely on 1.0 AND Mixamo 0.01 Armature scales!)
             if (hipsBone != null)
             {
                 float bob = Mathf.Sin(crankAngle * Mathf.Deg2Rad * 2f) * 0.014f;
-                hipsBone.localPosition = new Vector3(0f, 0.90f + bob, -0.15f);
+                hipsBone.position = bikeVisualRoot.TransformPoint(new Vector3(0f, 0.90f + bob, -0.15f));
             }
 
-            // Mechanical 1:1 pedal targets directly from spinning crankBone (Left = +X, Right = -X in rider_character.glb!)
-            Vector3 leftPedalTarget = crankBone.TransformPoint(new Vector3(pedalHalfWidth, 0f, crankArmRadius));
-            Vector3 rightPedalTarget = crankBone.TransformPoint(new Vector3(-pedalHalfWidth, 0f, -crankArmRadius));
+            // Detect lateral handedness dynamically so both rider_character.glb and +Z Mixamo rigs never cross limbs
+            float leftSign = (leftUpperLeg != null && rightUpperLeg != null && Vector3.Dot(leftUpperLeg.position - rightUpperLeg.position, bikeRight) < 0f) ? -1f : 1f;
+            Vector3 leftPedalTarget = crankBone.TransformPoint(new Vector3(leftSign * pedalHalfWidth, 0f, crankArmRadius));
+            Vector3 rightPedalTarget = crankBone.TransformPoint(new Vector3(-leftSign * pedalHalfWidth, 0f, -crankArmRadius));
 
             // Forward-pointing knee poles guarantee zero twist & zero hyperextension!
             Vector3 leftKneePole = (bikeFwd + bikeUp * 0.45f + bikeRight * 0.06f).normalized;
@@ -600,6 +612,29 @@ namespace RidersMobile.Player
         {
             if (bone == null) return;
             bone.localRotation *= Quaternion.AngleAxis(degrees, localAxis);
+        }
+
+        private static Transform FindBoneAny(Transform root, params string[] names)
+        {
+            if (root == null || names == null) return null;
+            for (int n = 0; n < names.Length; n++)
+            {
+                Transform exact = FindDeep(root, names[n]);
+                if (exact != null) return exact;
+            }
+            // Fallback: suffix match after ':' (handles prefixed Mixamo skeletons like mixamorig1:Hips)
+            Transform[] all = root.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                string bn = all[i].name;
+                int colon = bn.LastIndexOf(':');
+                string stripped = colon >= 0 ? bn.Substring(colon + 1) : bn;
+                for (int n = 0; n < names.Length; n++)
+                {
+                    if (stripped == names[n]) return all[i];
+                }
+            }
+            return null;
         }
 
         private static Transform FindDeep(Transform root, string targetName)

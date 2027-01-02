@@ -80,3 +80,17 @@ All 26 clips below are **100% CC0 1.0 / Public Domain** outdoor field recordings
 - **Derived Seamless Loops (built directly from the CC0 real recordings above):**
   - `real_tire_snow_gravel_loop.wav` (granular snow/gravel roll derived from `real_snow_crunch.wav`)
   - `real_mtb_freehub_loop.wav` (18 clicks/sec MTB freehub ratchet derived from `real_mech_latch.wav`)
+
+
+## 6. v1.1.0 Expanded Poly Haven 1K Photogrammetry World Pack (`Assets/_Game/Models/CC0/` & `Textures/CC0/Foliage/`)
+All models and textures below are **CC0 1.0 Public Domain** from [Poly Haven](https://polyhaven.com):
+- `rock_face_01`, `namaqualand_cliff_01`, `rock_moss_set_01`, `rock_07`, `rock_09`, `namaqualand_boulder_03`
+- `quiver_tree_01`, `grass_medium_01`, `dry_branches_medium_01`
+- `stone_fire_pit`, `Barrel_01`, `concrete_road_barrier`
+- Foliage textures: `bark_brown_02` (diffuse + normal), `fir_sapling` twigs (`diff`, `alpha`, `nor_gl`)
+
+## 7. v1.1.0 Open Mixamo-Rigged Characters (`Assets/_Game/Models/Mixamo/`)
+MIT-licensed rigged humanoid GLBs from [mrdoob/three.js](https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf):
+- `Mixamo_Michelle.glb` (`Michelle.glb`)
+- `Mixamo_Soldier.glb` (`Soldier.glb`)
+- `Mixamo_Xbot.glb` (`Xbot.glb`)

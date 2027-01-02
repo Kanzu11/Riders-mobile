@@ -196,6 +196,8 @@ namespace RidersMobile.World
                 RenderSettings.defaultReflectionResolution = 128;
                 RenderSettings.reflectionIntensity = 1.0f;
                 DynamicGI.UpdateEnvironment();
+                ReflectionProbe probe = FindFirstObjectByType<ReflectionProbe>();
+                if (probe != null) probe.RenderProbe();
             }
             else
             {

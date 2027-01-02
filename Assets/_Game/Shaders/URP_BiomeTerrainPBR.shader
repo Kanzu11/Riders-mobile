@@ -195,10 +195,45 @@ Shader "RidersMobile/URP_BiomeTerrainPBR"
                 half4 primarySample = SAMPLE_TEXTURE2D(_PrimaryMap, sampler_PrimaryMap, uvXZ);
                 half4 trailSample = SAMPLE_TEXTURE2D(_TrailMap, sampler_TrailMap, uvXZ);
 
-                half4 cliffX = SAMPLE_TEXTURE2D(_CliffMap, sampler_CliffMap, uvCliffX);
-                half4 cliffY = SAMPLE_TEXTURE2D(_CliffMap, sampler_CliffMap, uvCliffY);
-                half4 cliffZ = SAMPLE_TEXTURE2D(_CliffMap, sampler_CliffMap, uvCliffZ);
-                half4 cliffSample = cliffX * triW.x + cliffY * triW.y + cliffZ * triW.z;
+                // Dual-scale rotated macro breakup eliminates repeating tile patterns on 1.4km super-peaks!
+                float camDist = distance(posWS, _WorldSpaceCameraPos);
+                half macroBlend = saturate((half)(camDist / 65.0)) * 0.45h;
+                if (macroBlend > 0.01h)
+                {
+                    float2 uvMacro = float2(uvXZ.x * 0.80 - uvXZ.y * 0.60, uvXZ.x * 0.60 + uvXZ.y * 0.80) * 0.21;
+                    half4 macroPrimary = SAMPLE_TEXTURE2D(_PrimaryMap, sampler_PrimaryMap, uvMacro);
+                    primarySample = lerp(primarySample, macroPrimary, macroBlend);
+                }
+
+                // Fast Conditional Bi-Planar Cliff Projection: ZERO cliff fetches on flat snow/dirt, 2+2 instead of 3+3 on cliffs!
+                half4 cliffSample = primarySample;
+                if (wCliff > 0.008h)
+                {
+                    if (absN.y >= absN.x && absN.y >= absN.z)
+                    {
+                        bool useX = absN.x >= absN.z;
+                        half wA = triW.y, wB = useX ? triW.x : triW.z;
+                        half inv = 1.0h / max(0.0001h, wA + wB);
+                        cliffSample = SAMPLE_TEXTURE2D(_CliffMap, sampler_CliffMap, uvCliffY) * (wA * inv)
+                                    + SAMPLE_TEXTURE2D(_CliffMap, sampler_CliffMap, useX ? uvCliffX : uvCliffZ) * (wB * inv);
+                    }
+                    else if (absN.x >= absN.z)
+                    {
+                        bool useY = absN.y >= absN.z;
+                        half wA = triW.x, wB = useY ? triW.y : triW.z;
+                        half inv = 1.0h / max(0.0001h, wA + wB);
+                        cliffSample = SAMPLE_TEXTURE2D(_CliffMap, sampler_CliffMap, uvCliffX) * (wA * inv)
+                                    + SAMPLE_TEXTURE2D(_CliffMap, sampler_CliffMap, useY ? uvCliffY : uvCliffZ) * (wB * inv);
+                    }
+                    else
+                    {
+                        bool useX = absN.x >= absN.y;
+                        half wA = triW.z, wB = useX ? triW.x : triW.y;
+                        half inv = 1.0h / max(0.0001h, wA + wB);
+                        cliffSample = SAMPLE_TEXTURE2D(_CliffMap, sampler_CliffMap, uvCliffZ) * (wA * inv)
+                                    + SAMPLE_TEXTURE2D(_CliffMap, sampler_CliffMap, useX ? uvCliffX : uvCliffY) * (wB * inv);
+                    }
+                }
 
                 // Height-Map Crevice Splat Blending so snow/dirt settles naturally into rock cracks
                 half hPrimary = dot(primarySample.rgb, half3(0.33h, 0.34h, 0.33h)) + (1.0h - primarySample.a) * 0.25h;
@@ -223,7 +258,6 @@ Shader "RidersMobile/URP_BiomeTerrainPBR"
                                          + trailSample.a * wTrail);
 
                 // Close-up micro-detail grain & subtle snow/ice crystal sparkle within 0-16m of camera
-                float camDist = distance(posWS, _WorldSpaceCameraPos);
                 half microFade = saturate(1.0h - (half)(camDist / 18.0));
                 float2 uvMicro = posWS.xz * 1.15;
                 half3 nMicroTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_PrimaryNormal, sampler_PrimaryNormal, uvMicro), _NormalStrength * 0.55h);
@@ -235,14 +269,28 @@ Shader "RidersMobile/URP_BiomeTerrainPBR"
                 half3 nGroundTS = nPrimaryTS * wPrimary + nTrailTS * wTrail + nMicroTS * (microFade * 0.65h);
                 half3 nGroundWS = half3(geomN.x + nGroundTS.x, geomN.y, geomN.z + nGroundTS.y);
 
-                half3 nCliffXTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_CliffNormal, sampler_CliffNormal, uvCliffX), _NormalStrength);
-                half3 nCliffYTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_CliffNormal, sampler_CliffNormal, uvCliffY), _NormalStrength);
-                half3 nCliffZTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_CliffNormal, sampler_CliffNormal, uvCliffZ), _NormalStrength);
-
-                half3 nCliffXWS = half3(geomN.x, geomN.y + nCliffXTS.y, geomN.z + nCliffXTS.x);
-                half3 nCliffYWS = half3(geomN.x + nCliffYTS.x, geomN.y, geomN.z + nCliffYTS.y);
-                half3 nCliffZWS = half3(geomN.x + nCliffZTS.x, geomN.y + nCliffZTS.y, geomN.z);
-                half3 nCliffWS = nCliffXWS * triW.x + nCliffYWS * triW.y + nCliffZWS * triW.z;
+                half3 nCliffWS = geomN;
+                if (wCliff > 0.008h)
+                {
+                    if (absN.x >= absN.z)
+                    {
+                        half3 nXTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_CliffNormal, sampler_CliffNormal, uvCliffX), _NormalStrength);
+                        half3 nYTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_CliffNormal, sampler_CliffNormal, uvCliffY), _NormalStrength);
+                        half inv = 1.0h / max(0.0001h, triW.x + triW.y);
+                        half3 nXWS = half3(geomN.x, geomN.y + nXTS.y, geomN.z + nXTS.x);
+                        half3 nYWS = half3(geomN.x + nYTS.x, geomN.y, geomN.z + nYTS.y);
+                        nCliffWS = nXWS * (triW.x * inv) + nYWS * (triW.y * inv);
+                    }
+                    else
+                    {
+                        half3 nZTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_CliffNormal, sampler_CliffNormal, uvCliffZ), _NormalStrength);
+                        half3 nYTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_CliffNormal, sampler_CliffNormal, uvCliffY), _NormalStrength);
+                        half inv = 1.0h / max(0.0001h, triW.z + triW.y);
+                        half3 nZWS = half3(geomN.x + nZTS.x, geomN.y + nZTS.y, geomN.z);
+                        half3 nYWS = half3(geomN.x + nYTS.x, geomN.y, geomN.z + nYTS.y);
+                        nCliffWS = nZWS * (triW.z * inv) + nYWS * (triW.y * inv);
+                    }
+                }
 
                 half3 normalWS = SafeNormalize(nGroundWS * (wPrimary + wTrail) + nCliffWS * wCliff);
 
@@ -308,13 +356,14 @@ Shader "RidersMobile/URP_BiomeTerrainPBR"
                 half sssMask = saturate(wPrimary + 0.35h * wCliff) * lerp(0.35h, 1.0h, mainLight.shadowAttenuation);
                 half3 sssContrib = _SSSColor.rgb * mainLight.color * (sssDot * sssMask);
 
-                // Subtle snow/ice crystal glint + Rayleigh aerial perspective for vast mountain depth
+                // Altitude-layered valley cloud mist: thick sunlit mist pools in deep gorges while 1400m super-peaks pierce clear!
                 half3 finalColor = directLit + indirectDiffuse + indirectSpecular + sssContrib + mainLight.color * sparkle;
-                half aerialT = saturate((half)((camDist - 140.0) / 580.0));
-                half sunGlow = pow(saturate(dot(-viewDirWS, lightDirWS)), 6.0h);
-                half3 aerialTint = lerp(unity_FogColor.rgb, mainLight.color * 1.12h, sunGlow * 0.35h);
-                finalColor = lerp(finalColor, aerialTint, aerialT * 0.42h);
-                finalColor = MixFog(finalColor, input.fogFactor);
+                half valleyMistDensity = exp(-max(0.0h, (half)(posWS.y - 75.0)) * 0.013h);
+                half distMist = (1.0h - exp(-(half)camDist * 0.0018h)) * lerp(0.28h, 1.0h, valleyMistDensity);
+                half sunGlow = pow(saturate(dot(-viewDirWS, lightDirWS)), 5.0h);
+                half3 mistColor = lerp(unity_FogColor.rgb, mainLight.color * 1.15h, sunGlow * 0.42h);
+                finalColor = lerp(finalColor, mistColor, saturate(distMist * 0.78h));
+                finalColor = MixFog(finalColor, lerp(1.0, input.fogFactor, valleyMistDensity * 0.65 + 0.35));
                 return half4(finalColor, 1.0h);
             }
             ENDHLSL

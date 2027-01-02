@@ -199,9 +199,12 @@ Shader "RidersMobile/URP_HeroClothWind"
 
                 half4 col = UniversalFragmentPBR(inputData, surfaceData);
 
-                // Subtle fabric velvet Fresnel sheen across moving clothing
-                half rim = pow(1.0h - saturate(dot(normalWS, viewDirWS)), 3.0h);
-                col.rgb += _VelvetRimColor.rgb * (rim * _VelvetRimStrength * input.clothData.y * 0.55h);
+                // Sun-aligned velvet rim backlight so rider & helmet pop crisply against dark forests
+                Light mainLight = GetMainLight();
+                half rim = pow(1.0h - saturate(dot(normalWS, viewDirWS)), 3.2h);
+                half sunBacklit = saturate(dot(-mainLight.direction, viewDirWS) * 0.5h + 0.5h);
+                half3 rimCol = lerp(_VelvetRimColor.rgb, mainLight.color * 1.15h, sunBacklit * 0.6h);
+                col.rgb += rimCol * (rim * (_VelvetRimStrength * (0.35h + 0.65h * input.clothData.y)) * (0.55h + 0.65h * sunBacklit));
                 col.rgb = MixFog(col.rgb, input.fogFactor);
                 return half4(col.rgb, 1.0h);
             }

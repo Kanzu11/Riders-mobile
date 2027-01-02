@@ -19,11 +19,11 @@ namespace RidersMobile.Editor
         {
             int count = ConfigureAndWireImportedModels();
 
-            PlayerSettings.bundleVersion = "1.0.0";
-            int nextCode = Mathf.Max(11, PlayerSettings.Android.bundleVersionCode + 1);
+            PlayerSettings.bundleVersion = "1.1.0";
+            int nextCode = Mathf.Max(12, PlayerSettings.Android.bundleVersionCode + 1);
             PlayerSettings.Android.bundleVersionCode = nextCode;
 
-            Debug.Log($"[ImportedModelAutoConfigurer] Configured {count} imported model(s). Bumped version to 1.0.0 (versionCode {nextCode}). Rebuilding all open-world scenes...");
+            Debug.Log($"[ImportedModelAutoConfigurer] Configured {count} imported model(s). Bumped version to 1.1.0 (versionCode {nextCode}). Rebuilding all open-world scenes...");
 
             OpenWorldSceneBuilder.BuildMultiMapOpenWorld();
             AssetDatabase.SaveAssets();

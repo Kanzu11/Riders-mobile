@@ -9,6 +9,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1310483843673692866}
+  - component: {fileID: 6508773783062437724}
   m_Layer: 0
   m_Name: CC0_BoulderCanyon
   m_TagString: Untagged
@@ -32,6 +33,25 @@ Transform:
   - {fileID: 6223736722917723140}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!205 &6508773783062437724
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3200910324420578500}
+  serializedVersion: 2
+  m_LocalReferencePoint: {x: 0, y: 0.006171701, z: 0}
+  m_Size: 0.025322195
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.014
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 5049673518486091627}
+  m_Enabled: 1
 --- !u!1001 &5896794033756171247
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -105,6 +125,11 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 8b4b50d79a56a9641a51eeb5462337ee, type: 3}
+--- !u!23 &5049673518486091627 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -7511558181221131132, guid: 8b4b50d79a56a9641a51eeb5462337ee, type: 3}
+  m_PrefabInstance: {fileID: 5896794033756171247}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &6223736722917723140 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 8b4b50d79a56a9641a51eeb5462337ee, type: 3}

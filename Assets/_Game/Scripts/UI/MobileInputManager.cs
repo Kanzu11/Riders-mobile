@@ -132,6 +132,9 @@ namespace RidersMobile.UI
 
         private void HandleGearSwitchButtonPressed()
         {
+            // When VehicleRadialWheelUI is active in the scene, it binds directly to Btn_SwitchGear
+            // for both Tap-to-Open and Hold-Flick-Release; do not fire a second toggle on the same frame!
+            if (VehicleRadialWheelUI.Instance != null) return;
             OnGearSwitchRequested?.Invoke();
         }
 

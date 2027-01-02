@@ -41,7 +41,7 @@ namespace RidersMobile.Player
             bool hasRiggedGlb = GetComponent<RiderAnimationDriver>() != null;
 
             if (palette.CustomBikePrefab != null && bikeVisualRoot != null &&
-                !(hasRiggedGlb && bikeVisualRoot.Find("mountain_bike") != null))
+                !(hasRiggedGlb && (bikeVisualRoot.Find("DownhillMTB_Model") != null || bikeVisualRoot.Find("mountain_bike") != null)))
             {
                 ReplaceVisualChildren(bikeVisualRoot, palette.CustomBikePrefab);
             }
