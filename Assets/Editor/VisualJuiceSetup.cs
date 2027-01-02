@@ -41,6 +41,10 @@ namespace RidersMobile.Editor
             public Sprite joystickRingSprite;
             public Sprite circleButtonSprite;
             public Sprite sunHaloSprite;
+            public Sprite anamorphicStreakSprite;
+            public Sprite lensBokehSprite;
+            public Sprite radialWheelRingSprite;
+            public Sprite vehicleWheelIconSprite;
             public VolumeProfile volumeProfile;
             public AssetSwapPalette palette;
             public ScriptableRendererFeature[] ssaoFeatures;
@@ -91,6 +95,10 @@ namespace RidersMobile.Editor
             assets.joystickRingSprite = EnsureJoystickRingSprite($"{MaterialsDir}/UI_JoystickRing.png");
             assets.circleButtonSprite = EnsureCircleButtonSprite($"{MaterialsDir}/UI_CircleActionBtn.png");
             assets.sunHaloSprite = EnsureSunHaloSprite($"{MaterialsDir}/UI_SunHaloShafts.png");
+            assets.anamorphicStreakSprite = EnsureAnamorphicStreakSprite($"{MaterialsDir}/UI_AnamorphicStreak.png");
+            assets.lensBokehSprite = EnsureLensBokehSprite($"{MaterialsDir}/UI_LensBokehRing.png");
+            assets.radialWheelRingSprite = EnsureRadialWheelRingSprite($"{MaterialsDir}/UI_RadialWheelRing.png");
+            assets.vehicleWheelIconSprite = EnsureVehicleWheelIconSprite($"{MaterialsDir}/UI_VehicleWheelIcon.png");
 
             assets.volumeProfile = EnsureMobileVolumeProfile();
             assets.ssaoFeatures = ConfigureMobileSSAO();
@@ -182,7 +190,7 @@ namespace RidersMobile.Editor
                 EnsureRadialSpeedBlurFeature(rendererData);
             }
 
-            // Ensure URP shader prefiltering keeps SSAO DepthNormals / BlueNoise / Low keywords + DepthTexture enabled on Mobile
+            // Ensure next-gen URP pipeline settings (3-cascade soft shadows, HDR grading, 1.0 render scale, MSAA)
             string[] rpAssetPaths =
             {
                 "Assets/Settings/Mobile_RPAsset.asset",
@@ -192,12 +200,27 @@ namespace RidersMobile.Editor
             {
                 UniversalRenderPipelineAsset rp = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(rpPath);
                 if (rp == null) continue;
+                bool isMobile = rpPath.Contains("Mobile_RPAsset");
+
+                rp.renderScale = 1.0f;
+                rp.msaaSampleCount = isMobile ? 2 : 4;
+                rp.shadowCascadeCount = 3;
+                rp.shadowDistance = 135f;
+                rp.colorGradingMode = ColorGradingMode.HighDynamicRange;
+                rp.colorGradingLutSize = 32;
+                rp.mainLightShadowmapResolution = isMobile ? 2048 : 4096;
+
                 SerializedObject rpSO = new SerializedObject(rp);
                 SetIntProp(rpSO, "m_PrefilteringModeScreenSpaceOcclusion", 1); // Select (keeps ON and OFF variants)
+                SetIntProp(rpSO, "m_PrefilteringModeMainLightShadows", 1);     // Select (keeps cascades & soft shadows)
                 SetBoolProp(rpSO, "m_PrefilterSSAODepthNormals", false);
                 SetBoolProp(rpSO, "m_PrefilterSSAOBlueNoise", false);
                 SetBoolProp(rpSO, "m_PrefilterSSAOSampleCountLow", false);
                 SetBoolProp(rpSO, "m_RequireDepthTexture", true); // Required for soft depth-faded Volumetric Beams!
+                SetBoolProp(rpSO, "m_SoftShadowsSupported", true);
+                SetIntProp(rpSO, "m_SoftShadowQuality", 2);
+                SerializedProperty c3Prop = rpSO.FindProperty("m_Cascade3Split");
+                if (c3Prop != null) c3Prop.vector2Value = new Vector2(0.08f, 0.24f);
                 rpSO.ApplyModifiedPropertiesWithoutUndo();
                 EditorUtility.SetDirty(rp);
             }
@@ -474,11 +497,18 @@ namespace RidersMobile.Editor
             arcRend.renderMode = ParticleSystemRenderMode.Stretch;
             arcRend.lengthScale = 3.2f;
 
+            // Dual ground-conforming Tire Rut / Snow Trench TrailRenderers
+            TrailRenderer leftTrack = CreateTrail("VFX_TireTrackL", vfxRoot.transform, new Vector3(0f, 0.08f, -0.72f),
+                assets.vfxAlphaMat, new Color(0.08f, 0.09f, 0.11f, 0.42f), 0.22f, 3.2f);
+            TrailRenderer rightTrack = CreateTrail("VFX_TireTrackR", vfxRoot.transform, new Vector3(0.54f, 0.08f, -0.72f),
+                assets.vfxAlphaMat, new Color(0.08f, 0.09f, 0.11f, 0.42f), 0.28f, 3.2f);
+
             VehicleVFXController vfx = playerRig.GetComponent<VehicleVFXController>();
             if (vfx == null) vfx = playerRig.AddComponent<VehicleVFXController>();
             vfx.Configure(playerRb, gearSwitcher, trickSystem, actionCam, streamer,
                 windStreaks, groundSpray, switchBurst, underglow, leftTrail, rightTrail, bikeTrail,
-                contactShadowTf, contactShadowRend, landingShockwave, hoverVortex, electricArcBurst);
+                contactShadowTf, contactShadowRend, landingShockwave, hoverVortex, electricArcBurst,
+                leftTrack, rightTrack);
         }
 
         public static BiomeParticlesController SetupBiomeParticles(Camera cam, WorldStreamer streamer, VfxAssets assets)
@@ -593,6 +623,20 @@ namespace RidersMobile.Editor
             ProceduralAudioManager audio = host.GetComponent<ProceduralAudioManager>();
             if (audio == null) audio = host.AddComponent<ProceduralAudioManager>();
             audio.Configure(playerRb, gearSwitcher, trickSystem, checkpointSystem);
+
+            const string cc0Aud = "Assets/_Game/Audio/CC0";
+            audio.SetCC0AudioOverrides(
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_alpine_wind.ogg"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_forest_rain.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_bird_chirp_1.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_bird_chirp_2.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_engine_start.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_boost_surge.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_tire_screech.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_crash_impact.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_gear_whoosh.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_checkpoint_chime.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_ui_click.wav"));
 
             HapticsManager haptics = host.GetComponent<HapticsManager>();
             if (haptics == null) haptics = host.AddComponent<HapticsManager>();
@@ -805,7 +849,7 @@ namespace RidersMobile.Editor
                 vignette.intensity.value = 0.16f;
             }
 
-            // Remove any broken null entries from previous builds before ensuring MotionBlur sub-asset
+            // Remove any broken null entries from previous builds before ensuring sub-assets
             if (profile.components != null)
             {
                 for (int i = profile.components.Count - 1; i >= 0; i--)
@@ -816,6 +860,72 @@ namespace RidersMobile.Editor
                     }
                 }
             }
+
+            // ACES Filmic Tonemapping for cinematic HDR highlight roll-off
+            if (!profile.TryGet(out Tonemapping tm) || tm == null)
+            {
+                tm = profile.Add<Tonemapping>(overrides: true);
+                AssetDatabase.AddObjectToAsset(tm, profile);
+            }
+            tm.mode.overrideState = true;
+            tm.mode.value = TonemappingMode.ACES;
+            EditorUtility.SetDirty(tm);
+
+            // Warm cinematic Bloom
+            if (!profile.TryGet(out Bloom bl) || bl == null)
+            {
+                bl = profile.Add<Bloom>(overrides: true);
+                AssetDatabase.AddObjectToAsset(bl, profile);
+            }
+            bl.threshold.overrideState = true;
+            bl.threshold.value = 0.92f;
+            bl.intensity.overrideState = true;
+            bl.intensity.value = 0.62f;
+            bl.scatter.overrideState = true;
+            bl.scatter.value = 0.72f;
+            bl.tint.overrideState = true;
+            bl.tint.value = new Color(1.0f, 0.96f, 0.90f);
+            bl.downscale.overrideState = true;
+            bl.downscale.value = BloomDownscaleMode.Quarter;
+            bl.highQualityFiltering.overrideState = true;
+            bl.highQualityFiltering.value = false;
+            EditorUtility.SetDirty(bl);
+
+            // Punchy HDR Color Adjustments
+            if (!profile.TryGet(out ColorAdjustments ca) || ca == null)
+            {
+                ca = profile.Add<ColorAdjustments>(overrides: true);
+                AssetDatabase.AddObjectToAsset(ca, profile);
+            }
+            ca.postExposure.overrideState = true;
+            ca.postExposure.value = 0.16f;
+            ca.contrast.overrideState = true;
+            ca.contrast.value = 16f;
+            ca.saturation.overrideState = true;
+            ca.saturation.value = 12f;
+            EditorUtility.SetDirty(ca);
+
+            // Subtle cinema vignette
+            if (!profile.TryGet(out Vignette vig) || vig == null)
+            {
+                vig = profile.Add<Vignette>(overrides: true);
+                AssetDatabase.AddObjectToAsset(vig, profile);
+            }
+            vig.intensity.overrideState = true;
+            vig.intensity.value = 0.18f;
+            vig.smoothness.overrideState = true;
+            vig.smoothness.value = 0.42f;
+            EditorUtility.SetDirty(vig);
+
+            // High-speed Chromatic Aberration (driven dynamically by SpeedMotionBlurController)
+            if (!profile.TryGet(out ChromaticAberration chroma) || chroma == null)
+            {
+                chroma = profile.Add<ChromaticAberration>(overrides: true);
+                AssetDatabase.AddObjectToAsset(chroma, profile);
+            }
+            chroma.intensity.overrideState = true;
+            chroma.intensity.value = 0f;
+            EditorUtility.SetDirty(chroma);
 
             // Ensure CameraOnly MotionBlur override is persisted as a proper sub-asset inside VolumeProfile
             if (!profile.TryGet(out MotionBlur mb) || mb == null)
@@ -1045,6 +1155,150 @@ namespace RidersMobile.Editor
                 AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
             }
 
+            TextureImporter imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp != null && imp.textureType != TextureImporterType.Sprite)
+            {
+                imp.textureType = TextureImporterType.Sprite;
+                imp.spriteImportMode = SpriteImportMode.Single;
+                imp.mipmapEnabled = false;
+                imp.alphaIsTransparency = true;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        private static Sprite EnsureAnamorphicStreakSprite(string path)
+        {
+            const int w = 512, h = 64;
+            if (!File.Exists(path))
+            {
+                Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                Color[] px = new Color[w * h];
+                for (int y = 0; y < h; y++)
+                {
+                    float ny = (y / (float)(h - 1)) * 2f - 1f;
+                    float vFade = Mathf.Exp(-ny * ny * 18f);
+                    for (int x = 0; x < w; x++)
+                    {
+                        float nx = (x / (float)(w - 1)) * 2f - 1f;
+                        float hFade = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(nx)), 2.4f);
+                        float a = vFade * hFade;
+                        px[y * w + x] = new Color(1f, 0.94f, 0.80f, a);
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+            return ConfigureSimpleSprite(path);
+        }
+
+        private static Sprite EnsureLensBokehSprite(string path)
+        {
+            const int size = 128;
+            if (!File.Exists(path))
+            {
+                Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                Color[] px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    float ny = (y / (float)(size - 1)) * 2f - 1f;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float nx = (x / (float)(size - 1)) * 2f - 1f;
+                        float r = Mathf.Sqrt(nx * nx + ny * ny);
+                        float disc = Mathf.Clamp01((0.88f - r) / 0.14f) * 0.45f;
+                        float ring = Mathf.Clamp01(1f - Mathf.Abs(r - 0.78f) / 0.12f) * 0.65f;
+                        px[y * size + x] = new Color(1f, 0.95f, 0.86f, Mathf.Clamp01(disc + ring));
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+            return ConfigureSimpleSprite(path);
+        }
+
+        private static Sprite EnsureRadialWheelRingSprite(string path)
+        {
+            const int size = 512;
+            if (!File.Exists(path))
+            {
+                Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                Color[] px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    float ny = (y / (float)(size - 1)) * 2f - 1f;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float nx = (x / (float)(size - 1)) * 2f - 1f;
+                        float r = Mathf.Sqrt(nx * nx + ny * ny);
+                        float band = Mathf.Clamp01(1f - Mathf.Abs(r - 0.66f) / 0.28f);
+                        float body = band > 0.05f ? 0.56f : 0f;
+                        float outerRim = Mathf.Clamp01(1f - Mathf.Abs(r - 0.92f) / 0.024f);
+                        float innerRim = Mathf.Clamp01(1f - Mathf.Abs(r - 0.39f) / 0.022f);
+                        // 4 diagonal quadrant dividers
+                        float diag = Mathf.Min(Mathf.Abs(nx - ny), Mathf.Abs(nx + ny));
+                        float div = (r > 0.40f && r < 0.91f && diag < 0.018f) ? 0.42f : 0f;
+                        float rim = Mathf.Max(outerRim, innerRim);
+                        float a = Mathf.Clamp01(Mathf.Max(body, rim * 0.95f) + div * 0.35f);
+                        Color col = (rim > 0.2f || div > 0.2f)
+                            ? new Color(0.28f, 0.88f, 1.00f, a)
+                            : new Color(0.03f, 0.06f, 0.12f, a * 0.88f);
+                        px[y * size + x] = col;
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+            return ConfigureSimpleSprite(path);
+        }
+
+        private static Sprite EnsureVehicleWheelIconSprite(string path)
+        {
+            const int size = 256;
+            if (!File.Exists(path))
+            {
+                Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                Color[] px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                {
+                    float ny = (y / (float)(size - 1)) * 2f - 1f;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float nx = (x / (float)(size - 1)) * 2f - 1f;
+                        float r = Mathf.Sqrt(nx * nx + ny * ny);
+                        float bg = Mathf.Clamp01((0.92f - r) / 0.04f);
+                        float rim = Mathf.Clamp01(1f - Mathf.Abs(r - 0.86f) / 0.055f);
+                        // Crisp 4-node steering/vehicle wheel emblem in center
+                        float innerRing = Mathf.Clamp01(1f - Mathf.Abs(r - 0.44f) / 0.06f);
+                        float hub = Mathf.Clamp01((0.18f - r) / 0.04f);
+                        float spokeH = (Mathf.Abs(ny) < 0.06f && r < 0.48f) ? 1f : 0f;
+                        float spokeV = (Mathf.Abs(nx) < 0.06f && r < 0.48f) ? 1f : 0f;
+                        float icon = Mathf.Clamp01(Mathf.Max(innerRing, Mathf.Max(hub, Mathf.Max(spokeH, spokeV))));
+                        Color baseCol = Color.Lerp(new Color(0.54f, 0.24f, 0.94f, bg * 0.90f), new Color(1f, 1f, 1f, 0.98f), Mathf.Max(rim * 0.45f, icon * 0.82f));
+                        baseCol.a = Mathf.Max(bg * 0.88f, icon * 0.95f);
+                        px[y * size + x] = baseCol;
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+            return ConfigureSimpleSprite(path);
+        }
+
+        private static Sprite ConfigureSimpleSprite(string path)
+        {
             TextureImporter imp = AssetImporter.GetAtPath(path) as TextureImporter;
             if (imp != null && imp.textureType != TextureImporterType.Sprite)
             {

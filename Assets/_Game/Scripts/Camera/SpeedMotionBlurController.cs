@@ -30,8 +30,10 @@ namespace RidersMobile.CameraFX
         [SerializeField] private float responseRate = 7.5f;
 
         private MotionBlur volumeMotionBlur;
+        private ChromaticAberration volumeChroma;
         private float currentVolumeIntensity;
         private float currentRadialIntensity;
+        private float currentChromaIntensity;
         private float wipeoutSuppressUntil = -999f;
         private Vector2 currentCenter = new Vector2(0.5f, 0.52f);
         private bool subscribed;
@@ -115,6 +117,11 @@ namespace RidersMobile.CameraFX
                     volumeMotionBlur.clamp.value = 0.05f;
                     volumeMotionBlur.intensity.overrideState = true;
                 }
+                prof.TryGet(out volumeChroma);
+                if (volumeChroma != null)
+                {
+                    volumeChroma.intensity.overrideState = true;
+                }
             }
         }
 
@@ -161,6 +168,8 @@ namespace RidersMobile.CameraFX
             float dt = Time.unscaledDeltaTime;
             currentVolumeIntensity = Mathf.Lerp(currentVolumeIntensity, Mathf.Clamp(targetVol, 0f, 0.65f), Mathf.Clamp01(responseRate * dt));
             currentRadialIntensity = Mathf.Lerp(currentRadialIntensity, Mathf.Clamp(targetRad, 0f, 0.16f), Mathf.Clamp01(responseRate * dt));
+            float targetChroma = speedT * (boosting ? 0.18f : 0.09f) * (level == MotionBlurLevel.High ? 1f : 0.45f);
+            currentChromaIntensity = Mathf.Lerp(currentChromaIntensity, targetChroma, Mathf.Clamp01(responseRate * dt));
 
             Vector2 desiredCenter = new Vector2(0.5f + steer * 0.04f, 0.52f);
             currentCenter = Vector2.Lerp(currentCenter, desiredCenter, Mathf.Clamp01(6f * dt));
@@ -173,8 +182,10 @@ namespace RidersMobile.CameraFX
             float dt = Time.unscaledDeltaTime;
             currentVolumeIntensity = Mathf.Lerp(currentVolumeIntensity, 0f, Mathf.Clamp01(10f * dt));
             currentRadialIntensity = Mathf.Lerp(currentRadialIntensity, 0f, Mathf.Clamp01(10f * dt));
+            currentChromaIntensity = Mathf.Lerp(currentChromaIntensity, 0f, Mathf.Clamp01(10f * dt));
             if (currentVolumeIntensity < 0.002f) currentVolumeIntensity = 0f;
             if (currentRadialIntensity < 0.001f) currentRadialIntensity = 0f;
+            if (currentChromaIntensity < 0.002f) currentChromaIntensity = 0f;
             ApplyBlurValues();
         }
 
@@ -182,6 +193,7 @@ namespace RidersMobile.CameraFX
         {
             currentVolumeIntensity = 0f;
             currentRadialIntensity = 0f;
+            currentChromaIntensity = 0f;
             ApplyBlurValues();
         }
 
@@ -191,6 +203,11 @@ namespace RidersMobile.CameraFX
             {
                 volumeMotionBlur.active = currentVolumeIntensity > 0.002f;
                 volumeMotionBlur.intensity.value = currentVolumeIntensity;
+            }
+            if (volumeChroma != null)
+            {
+                volumeChroma.active = currentChromaIntensity > 0.002f;
+                volumeChroma.intensity.value = currentChromaIntensity;
             }
 
             RadialSpeedBlurFeature.RuntimeIntensity = currentRadialIntensity;

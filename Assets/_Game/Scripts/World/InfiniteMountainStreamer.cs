@@ -5,21 +5,23 @@ using UnityEngine;
 namespace RidersMobile.World
 {
     /// <summary>
-    /// Low-consumption infinite downhill mountain streamer beyond z = 780m.
-    /// Reuses a 3-slot ring buffer of pre-allocated meshes and pooled props
-    /// with zero per-frame GC allocations, time-slicing vertex generation
-    /// across 4 frames (~16 Z rows/frame) and keeping a trailing safety net
-    /// below the player.
+    /// True 360° omnidirectional infinite mountain streamer using a 5x5 ring-buffer
+    /// grid pool (25 pre-allocated tiles covering ~980m x 980m around the player in
+    /// North/South/East/West directions!). Zero per-frame GC allocations, time-sliced
+    /// vertex generation (16 rows/frame), deterministic dense GLB tree & rock scattering,
+    /// and watertight overlap around the hero Chunk0..3 corridor.
     /// </summary>
     public class InfiniteMountainStreamer : MonoBehaviour
     {
-        private const int SlotCount = 3;
-        private const float StartZ = 780f;
-        private const float SegmentLength = 196f;
-        private const int XSegs = 72;
-        private const int ZSegs = 64;
+        private const int GridRadius = 2;
+        private const int GridDim = GridRadius * 2 + 1; // 5x5 = 25 tiles
+        private const int SlotCount = GridDim * GridDim;
+        private const float TileSize = 196f;
+        private const float TileOverlap = 2.0f;
+        private const int XSegs = 44;
+        private const int ZSegs = 44;
         private const int RowsPerBuildSlice = 16;
-        private const int PropsPerSlot = 16;
+        private const int PropsPerSlot = 24;
 
         [Header("References")]
         [SerializeField] private Transform playerTransform;
@@ -54,19 +56,16 @@ namespace RidersMobile.World
             public Vector2[] uvs;
             public Color[] colors;
             public GameObject[] props;
-            public GameObject ramp;
-            public float zStart;
-            public float zEnd;
+            public int cellX;
+            public int cellZ;
             public bool active;
             public bool isBuilding;
             public int buildRowCursor;
-            public int stageIndex;
         }
 
         private readonly TerrainSlot[] slots = new TerrainSlot[SlotCount];
+        private readonly Dictionary<long, TerrainSlot> activeMap = new Dictionary<long, TerrainSlot>(SlotCount);
         private int[] sharedTriangles;
-        private float furthestGeneratedZ = StartZ;
-        private int nextStageIndex;
         private MapId activeBiome = MapId.AlpinePeaks;
         private bool poolInitialized;
         private bool subscribed;
@@ -112,10 +111,7 @@ namespace RidersMobile.World
                 worldStreamer.OnMapInitialized += HandleMapChanged;
                 subscribed = true;
             }
-            if (trickSystem != null)
-            {
-                trickSystem.OnSummitReset += ResetInfiniteRun;
-            }
+            if (trickSystem != null) trickSystem.OnSummitReset += ResetInfiniteRun;
         }
 
         private void Start()
@@ -132,10 +128,7 @@ namespace RidersMobile.World
                 worldStreamer.OnMapInitialized -= HandleMapChanged;
                 subscribed = false;
             }
-            if (trickSystem != null)
-            {
-                trickSystem.OnSummitReset -= ResetInfiniteRun;
-            }
+            if (trickSystem != null) trickSystem.OnSummitReset -= ResetInfiniteRun;
         }
 
         private void HandleMapChanged(MapId newMap)
@@ -163,18 +156,14 @@ namespace RidersMobile.World
                     int v10 = v00 + 1;
                     int v01 = v00 + vx;
                     int v11 = v01 + 1;
-                    sharedTriangles[t++] = v00;
-                    sharedTriangles[t++] = v01;
-                    sharedTriangles[t++] = v10;
-                    sharedTriangles[t++] = v10;
-                    sharedTriangles[t++] = v01;
-                    sharedTriangles[t++] = v11;
+                    sharedTriangles[t++] = v00; sharedTriangles[t++] = v01; sharedTriangles[t++] = v10;
+                    sharedTriangles[t++] = v10; sharedTriangles[t++] = v01; sharedTriangles[t++] = v11;
                 }
             }
 
             for (int s = 0; s < SlotCount; s++)
             {
-                GameObject go = new GameObject($"InfiniteChunk_Slot{s}");
+                GameObject go = new GameObject($"OmniTile_Slot{s}");
                 go.transform.SetParent(transform, false);
 
                 MeshFilter mf = go.AddComponent<MeshFilter>();
@@ -185,17 +174,10 @@ namespace RidersMobile.World
 
                 Mesh mesh = new Mesh
                 {
-                    name = $"InfiniteSlot_{s}_Mesh",
+                    name = $"OmniSlot_{s}_Mesh",
                     indexFormat = UnityEngine.Rendering.IndexFormat.UInt16
                 };
                 mesh.MarkDynamic();
-
-                GameObject ramp = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                ramp.name = $"InfiniteRampVisual_{s}";
-                ramp.transform.SetParent(go.transform, false);
-                Collider rc = ramp.GetComponent<Collider>();
-                if (rc != null) Destroy(rc); // Visual marker only: terrain MeshCollider handles snag-free launch!
-                ramp.SetActive(false);
 
                 slots[s] = new TerrainSlot
                 {
@@ -207,8 +189,7 @@ namespace RidersMobile.World
                     normals = new Vector3[vertCount],
                     uvs = new Vector2[vertCount],
                     colors = new Color[vertCount],
-                    props = new GameObject[PropsPerSlot],
-                    ramp = ramp
+                    props = new GameObject[PropsPerSlot]
                 };
                 mf.sharedMesh = mesh;
                 go.SetActive(false);
@@ -231,8 +212,7 @@ namespace RidersMobile.World
         public void ResetInfiniteRun()
         {
             if (!poolInitialized) return;
-            furthestGeneratedZ = StartZ;
-            nextStageIndex = 0;
+            activeMap.Clear();
 
             for (int i = 0; i < SlotCount; i++)
             {
@@ -242,10 +222,27 @@ namespace RidersMobile.World
                 RebuildSlotPropsForBiome(slots[i]);
             }
 
-            // Pre-warm first 2 slots synchronously only when player is near end; otherwise time-slice seamlessly!
-            BeginSlotBuild(slots[0], StartZ, nextStageIndex++);
-            FinishSlotImmediate(slots[0]);
-            furthestGeneratedZ = slots[0].zEnd;
+            // Immediately pre-warm neighboring outer tiles around summit so 360° horizon is full from frame 1!
+            if (playerTransform != null)
+            {
+                int ccx = Mathf.FloorToInt(playerTransform.position.x / TileSize);
+                int ccz = Mathf.FloorToInt(playerTransform.position.z / TileSize);
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int cx = ccx + dx;
+                        int cz = ccz + dz;
+                        if (IsStrictlyInsideHeroStaticChunks(cx, cz)) continue;
+                        TerrainSlot free = FindFreeOrFarthestSlot(ccx, ccz);
+                        if (free != null)
+                        {
+                            BeginSlotBuild(free, cx, cz);
+                            FinishSlotImmediate(free);
+                        }
+                    }
+                }
+            }
         }
 
         private void Update()
@@ -262,100 +259,137 @@ namespace RidersMobile.World
             if (trailingOobCollider != null)
             {
                 float terrainY = ProceduralBiomeTerrain.EvaluateHeight(activeBiome, pPos.x, pPos.z);
-                float safeFloorY = Mathf.Min(pPos.y, terrainY) - 140f;
-                trailingOobCollider.transform.position = new Vector3(pPos.x, safeFloorY, pPos.z);
+                trailingOobCollider.transform.position = new Vector3(pPos.x, Mathf.Min(pPos.y, terrainY) - 140f, pPos.z);
             }
 
-            // Advance any in-progress time-sliced slot rebuild
-            bool anyBuilding = false;
+            // Step any active time-sliced tile rebuild (max 1 tile per frame for rock-solid 60 FPS)
             for (int i = 0; i < SlotCount; i++)
             {
                 if (slots[i].isBuilding)
                 {
                     StepSlotBuild(slots[i], RowsPerBuildSlice);
-                    anyBuilding = true;
-                    break;
+                    return;
                 }
             }
 
-            // Trigger next infinite segment when player is within 420m of the furthest generated edge
-            if (!anyBuilding && pPos.z + 420f >= furthestGeneratedZ)
+            // Queue closest missing tile inside the 5x5 grid around player (North/South/East/West!)
+            int ccx = Mathf.FloorToInt(pPos.x / TileSize);
+            int ccz = Mathf.FloorToInt(pPos.z / TileSize);
+
+            int bestDx = 0, bestDz = 0, bestDistSq = int.MaxValue;
+            bool needBuild = false;
+
+            for (int dz = -GridRadius; dz <= GridRadius; dz++)
             {
-                TerrainSlot recyclable = FindRecyclableSlot(pPos.z);
+                for (int dx = -GridRadius; dx <= GridRadius; dx++)
+                {
+                    int cx = ccx + dx;
+                    int cz = ccz + dz;
+                    if (IsStrictlyInsideHeroStaticChunks(cx, cz)) continue;
+                    long key = PackCellKey(cx, cz);
+                    if (activeMap.ContainsKey(key)) continue;
+
+                    int dSq = dx * dx + dz * dz;
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        bestDx = cx;
+                        bestDz = cz;
+                        needBuild = true;
+                    }
+                }
+            }
+
+            if (needBuild)
+            {
+                TerrainSlot recyclable = FindFreeOrFarthestSlot(ccx, ccz);
                 if (recyclable != null)
                 {
-                    BeginSlotBuild(recyclable, furthestGeneratedZ, nextStageIndex++);
-                    furthestGeneratedZ = recyclable.zEnd;
+                    BeginSlotBuild(recyclable, bestDx, bestDz);
                 }
             }
         }
 
-        private TerrainSlot FindRecyclableSlot(float playerZ)
+        private bool IsStrictlyInsideHeroStaticChunks(int cellX, int cellZ)
         {
-            TerrainSlot oldest = null;
-            float oldestZ = float.MaxValue;
+            if (worldStreamer == null || worldStreamer.LoadedChunkCount == 0) return false;
+            float x0 = cellX * TileSize;
+            float x1 = x0 + TileSize;
+            float z0 = cellZ * TileSize;
+            float z1 = z0 + TileSize;
+            // Static chunks cover X in [-300, +300], Z in [-18, +780]
+            return x0 >= -298f && x1 <= 298f && z0 >= -16f && z1 <= 778f;
+        }
 
+        private TerrainSlot FindFreeOrFarthestSlot(int ccx, int ccz)
+        {
+            TerrainSlot farthest = null;
+            int maxDistSq = -1;
             for (int i = 0; i < SlotCount; i++)
             {
                 if (!slots[i].active) return slots[i];
-                if (slots[i].zEnd < playerZ - 220f && slots[i].zStart < oldestZ)
+                int dx = slots[i].cellX - ccx;
+                int dz = slots[i].cellZ - ccz;
+                int dSq = dx * dx + dz * dz;
+                if (dSq > maxDistSq)
                 {
-                    oldestZ = slots[i].zStart;
-                    oldest = slots[i];
+                    maxDistSq = dSq;
+                    farthest = slots[i];
                 }
             }
-            return oldest;
+            return farthest;
         }
 
-        private void BeginSlotBuild(TerrainSlot slot, float zStart, int stageIdx)
+        private void BeginSlotBuild(TerrainSlot slot, int cellX, int cellZ)
         {
-            slot.zStart = zStart;
-            slot.zEnd = zStart + SegmentLength;
-            slot.stageIndex = stageIdx;
+            if (slot.active) activeMap.Remove(PackCellKey(slot.cellX, slot.cellZ));
+
+            slot.cellX = cellX;
+            slot.cellZ = cellZ;
             slot.buildRowCursor = 0;
             slot.isBuilding = true;
             slot.active = true;
             slot.renderer.sharedMaterial = GetActiveTerrainMat();
             slot.root.SetActive(true);
+            activeMap[PackCellKey(cellX, cellZ)] = slot;
         }
 
         private void FinishSlotImmediate(TerrainSlot slot)
         {
-            while (slot.isBuilding)
-            {
-                StepSlotBuild(slot, ZSegs + 1);
-            }
+            while (slot.isBuilding) StepSlotBuild(slot, ZSegs + 1);
         }
 
         private void StepSlotBuild(TerrainSlot slot, int maxRows)
         {
             int vx = XSegs + 1;
+            float xStart = slot.cellX * TileSize - TileOverlap;
+            float xEnd = (slot.cellX + 1) * TileSize + TileOverlap;
+            float zStart = slot.cellZ * TileSize - TileOverlap;
+            float zEnd = (slot.cellZ + 1) * TileSize + TileOverlap;
+
             int endRow = Mathf.Min(ZSegs + 1, slot.buildRowCursor + maxRows);
 
             for (int iz = slot.buildRowCursor; iz < endRow; iz++)
             {
-                float tz = iz / (float)ZSegs;
-                float worldZ = Mathf.Lerp(slot.zStart, slot.zEnd, tz);
+                float worldZ = Mathf.Lerp(zStart, zEnd, iz / (float)ZSegs);
                 float cx = ProceduralBiomeTerrain.EvaluateCorridorCenterX(activeBiome, worldZ);
 
                 for (int ix = 0; ix < vx; ix++)
                 {
-                    float tx = ix / (float)XSegs;
-                    float worldX = Mathf.Lerp(-ProceduralBiomeTerrain.HalfWidth, ProceduralBiomeTerrain.HalfWidth, tx);
-
+                    float worldX = Mathf.Lerp(xStart, xEnd, ix / (float)XSegs);
                     float h = ProceduralBiomeTerrain.EvaluateHeight(activeBiome, worldX, worldZ);
                     Vector3 n = ProceduralBiomeTerrain.EvaluateNormal(activeBiome, worldX, worldZ);
                     float slope = 1f - Mathf.Clamp01(n.y);
                     float d = Mathf.Abs(worldX - cx);
-                    float cliffG = Mathf.Clamp01((slope - 0.18f) / 0.26f);
-                    float trailB = (1f - Mathf.Clamp01((d - 5.5f) / 7f)) * (1f - cliffG);
+                    float cliffG = Mathf.Clamp01((slope - 0.22f) / 0.28f);
+                    float trailB = (1f - Mathf.Clamp01((d - 6f) / 8f)) * (1f - cliffG) * (Mathf.Abs(worldX) < 120f ? 1f : 0f);
                     float primaryR = Mathf.Max(0f, 1f - cliffG - trailB);
-                    float ao = Mathf.Clamp(1f - slope * 0.22f, 0.35f, 1f);
+                    float ao = Mathf.Clamp(1f - slope * 0.22f, 0.36f, 1f);
 
                     int idx = iz * vx + ix;
                     slot.vertices[idx] = new Vector3(worldX, h, worldZ);
                     slot.normals[idx] = n;
-                    slot.uvs[idx] = new Vector2(worldX * 0.085f, worldZ * 0.085f);
+                    slot.uvs[idx] = new Vector2(worldX * 0.06f, worldZ * 0.06f);
                     slot.colors[idx] = new Color(primaryR, cliffG, trailB, ao);
                 }
             }
@@ -375,8 +409,7 @@ namespace RidersMobile.World
                 slot.collider.sharedMesh = null;
                 slot.collider.sharedMesh = slot.mesh;
 
-                ScatterPooledProps(slot);
-                PlaceOptionalStageRamp(slot);
+                ScatterPooledProps(slot, xStart, xEnd, zStart, zEnd);
             }
         }
 
@@ -390,7 +423,6 @@ namespace RidersMobile.World
                     slot.props[i] = null;
                 }
             }
-
             for (int i = 0; i < slot.props.Length; i++)
             {
                 GameObject prefab = ChoosePropPrefab(i);
@@ -401,48 +433,32 @@ namespace RidersMobile.World
             }
         }
 
-        private void ScatterPooledProps(TerrainSlot slot)
+        private void ScatterPooledProps(TerrainSlot slot, float xStart, float xEnd, float zStart, float zEnd)
         {
-            int seed = slot.stageIndex * 31;
+            int seed = (slot.cellX * 73856093) ^ (slot.cellZ * 19349663);
             for (int i = 0; i < slot.props.Length; i++)
             {
                 GameObject prop = slot.props[i];
                 if (prop == null) continue;
-                float t = (i + 0.5f) / slot.props.Length;
-                float wz = Mathf.Lerp(slot.zStart + 10f, slot.zEnd - 10f, t);
-                float cx = ProceduralBiomeTerrain.EvaluateCorridorCenterX(activeBiome, wz);
-                float side = (i % 2 == 0) ? -1f : 1f;
-                float dist = 20f + ((seed + i * 7) % 16);
-                float wx = Mathf.Clamp(cx + side * dist, -ProceduralBiomeTerrain.HalfWidth + 8f, ProceduralBiomeTerrain.HalfWidth - 8f);
-                ProceduralBiomeTerrain.EvaluatePoint(activeBiome, wx, wz, out Vector3 p, out _);
-                prop.transform.SetPositionAndRotation(p + new Vector3(0f, -0.2f, 0f), Quaternion.Euler(0f, (seed + i * 53) % 360, 0f));
-                float s = 1.6f + ((seed + i * 19) % 10) * 0.09f;
-                prop.transform.localScale = Vector3.one * s;
-                prop.SetActive(true);
+                unchecked
+                {
+                    uint h = (uint)((seed + i * 2654435761) ^ ((seed + i) >> 11));
+                    float tx = (h & 255u) / 255f;
+                    float tz = ((h >> 8) & 255u) / 255f;
+                    float wx = Mathf.Lerp(xStart + 10f, xEnd - 10f, tx);
+                    float wz = Mathf.Lerp(zStart + 10f, zEnd - 10f, tz);
+                    ProceduralBiomeTerrain.EvaluatePoint(activeBiome, wx, wz, out Vector3 p, out Vector3 n);
+                    if (n.y < 0.72f) { prop.SetActive(false); continue; }
+                    float yaw = ((h >> 16) & 255u) / 255f * 360f;
+                    float s = 1.65f + ((h >> 24) & 15u) * 0.12f;
+                    prop.transform.SetPositionAndRotation(p + new Vector3(0f, -0.25f, 0f), Quaternion.Euler(0f, yaw, 0f));
+                    prop.transform.localScale = Vector3.one * s;
+                    prop.SetActive(true);
+                }
             }
         }
 
-        private void PlaceOptionalStageRamp(TerrainSlot slot)
-        {
-            if (slot.ramp == null) return;
-            // Place a fun kicker ramp every second endless segment
-            bool showRamp = (slot.stageIndex % 2) == 1;
-            slot.ramp.SetActive(showRamp);
-            if (!showRamp) return;
-
-            float rStartZ = slot.zStart + SegmentLength * 0.42f;
-            float rEndZ = rStartZ + 16f;
-            float cx = ProceduralBiomeTerrain.EvaluateCorridorCenterX(activeBiome, rStartZ);
-            ProceduralBiomeTerrain.EvaluatePoint(activeBiome, cx, rStartZ, out Vector3 sPos, out _);
-            ProceduralBiomeTerrain.EvaluatePoint(activeBiome, cx, rEndZ, out Vector3 ePos, out _);
-            Vector3 lip = ePos + Vector3.up * 1.6f;
-            Vector3 vec = lip - sPos;
-            Quaternion rot = Quaternion.LookRotation(vec.normalized, Vector3.up);
-            slot.ramp.transform.SetPositionAndRotation((sPos + lip) * 0.5f - (rot * Vector3.up) * 1.5f, rot);
-            slot.ramp.transform.localScale = new Vector3(18f, 3.0f, vec.magnitude);
-            Renderer rr = slot.ramp.GetComponent<Renderer>();
-            if (rr != null) rr.sharedMaterial = GetActiveRampMat();
-        }
+        private static long PackCellKey(int cx, int cz) => ((long)cx << 32) | (uint)cz;
 
         private GameObject ChoosePropPrefab(int index)
         {
@@ -461,16 +477,6 @@ namespace RidersMobile.World
                 case MapId.RedCanyon: return canyonTerrainMat;
                 case MapId.PineValley: return pineTerrainMat;
                 default: return alpineTerrainMat;
-            }
-        }
-
-        private Material GetActiveRampMat()
-        {
-            switch (activeBiome)
-            {
-                case MapId.RedCanyon: return canyonRampMat;
-                case MapId.PineValley: return pineRampMat;
-                default: return alpineRampMat;
             }
         }
     }

@@ -21,11 +21,22 @@ namespace RidersMobile.UI
         [SerializeField] private Image freeRoamHighlight;
         [SerializeField] private Image timeTrialHighlight;
 
-        [Header("Gear Showcase Selector")]
+        [Header("Gear Showcase Selector (4 Vehicles)")]
         [SerializeField] private Button bikeGearButton;
         [SerializeField] private Button hoverboardGearButton;
+        [SerializeField] private Button motoGearButton;
+        [SerializeField] private Button atvGearButton;
         [SerializeField] private Image bikeGearHighlight;
         [SerializeField] private Image hoverboardGearHighlight;
+        [SerializeField] private Image motoGearHighlight;
+        [SerializeField] private Image atvGearHighlight;
+
+        [Header("Vehicle Spec Bars (Right Showroom Card)")]
+        [SerializeField] private Text specVehicleTitle;
+        [SerializeField] private Image specSpeedFill;
+        [SerializeField] private Image specGripFill;
+        [SerializeField] private Image specAirFill;
+        [SerializeField] private Image specSuspFill;
 
         [Header("Launch Button")]
         [SerializeField] private Button playButton;
@@ -100,6 +111,24 @@ namespace RidersMobile.UI
             RefreshUI();
         }
 
+        private float targetSpd = 0.8f, targetGrip = 0.8f, targetAir = 0.7f, targetSusp = 0.85f;
+
+        public void ConfigureExtras(
+            Button motoBtn, Image motoBg,
+            Button atvBtn, Image atvBg,
+            Text specTitle, Image spdFill, Image gripFill, Image airFill, Image suspFill)
+        {
+            motoGearButton = motoBtn; motoGearHighlight = motoBg;
+            atvGearButton = atvBtn; atvGearHighlight = atvBg;
+            specVehicleTitle = specTitle;
+            specSpeedFill = spdFill;
+            specGripFill = gripFill;
+            specAirFill = airFill;
+            specSuspFill = suspFill;
+            if (motoGearButton != null) motoGearButton.onClick.AddListener(() => SelectGear(GearType.DirtMoto));
+            if (atvGearButton != null) atvGearButton.onClick.AddListener(() => SelectGear(GearType.TrailATV));
+        }
+
         private void BindButtons()
         {
             if (alpinePeaksButton != null) alpinePeaksButton.onClick.AddListener(() => SelectMap(MapId.AlpinePeaks));
@@ -111,8 +140,24 @@ namespace RidersMobile.UI
 
             if (bikeGearButton != null) bikeGearButton.onClick.AddListener(() => SelectGear(GearType.MountainBike));
             if (hoverboardGearButton != null) hoverboardGearButton.onClick.AddListener(() => SelectGear(GearType.Hoverboard));
+            if (motoGearButton != null) motoGearButton.onClick.AddListener(() => SelectGear(GearType.DirtMoto));
+            if (atvGearButton != null) atvGearButton.onClick.AddListener(() => SelectGear(GearType.TrailATV));
 
             if (playButton != null) playButton.onClick.AddListener(LaunchGame);
+        }
+
+        private void Update()
+        {
+            float t = Mathf.Clamp01(Time.unscaledDeltaTime * 8f);
+            if (specSpeedFill != null) specSpeedFill.fillAmount = Mathf.Lerp(specSpeedFill.fillAmount, targetSpd, t);
+            if (specGripFill != null) specGripFill.fillAmount = Mathf.Lerp(specGripFill.fillAmount, targetGrip, t);
+            if (specAirFill != null) specAirFill.fillAmount = Mathf.Lerp(specAirFill.fillAmount, targetAir, t);
+            if (specSuspFill != null) specSuspFill.fillAmount = Mathf.Lerp(specSuspFill.fillAmount, targetSusp, t);
+            if (playButton != null && !isLoading)
+            {
+                float pulse = 1.0f + Mathf.Sin(Time.unscaledTime * 3.0f) * 0.022f;
+                playButton.transform.localScale = Vector3.one * pulse;
+            }
         }
 
         private void SelectMap(MapId map)
@@ -146,7 +191,26 @@ namespace RidersMobile.UI
             SetHighlight(timeTrialHighlight, selectedMode == GameMode.TimeTrial, activeModeColor);
 
             SetHighlight(bikeGearHighlight, selectedGear == GearType.MountainBike, activeGearColor);
-            SetHighlight(hoverboardGearHighlight, selectedGear == GearType.Hoverboard, activeGearColor);
+            SetHighlight(hoverboardGearHighlight, selectedGear == GearType.Hoverboard, new Color(0.10f, 0.88f, 1.00f, 0.96f));
+            SetHighlight(motoGearHighlight, selectedGear == GearType.DirtMoto, new Color(1.00f, 0.28f, 0.18f, 0.96f));
+            SetHighlight(atvGearHighlight, selectedGear == GearType.TrailATV, new Color(1.00f, 0.68f, 0.14f, 0.96f));
+
+            if (specVehicleTitle != null) specVehicleTitle.text = GameSessionConfig.GetGearDisplayName(selectedGear);
+            switch (selectedGear)
+            {
+                case GearType.DirtMoto:
+                    targetSpd = 0.94f; targetGrip = 0.86f; targetAir = 0.72f; targetSusp = 0.92f;
+                    break;
+                case GearType.TrailATV:
+                    targetSpd = 0.84f; targetGrip = 0.98f; targetAir = 0.56f; targetSusp = 0.96f;
+                    break;
+                case GearType.Hoverboard:
+                    targetSpd = 0.96f; targetGrip = 0.45f; targetAir = 1.00f; targetSusp = 0.82f;
+                    break;
+                default:
+                    targetSpd = 0.74f; targetGrip = 0.80f; targetAir = 0.88f; targetSusp = 0.80f;
+                    break;
+            }
 
             if (selectedMapTitleText != null)
             {

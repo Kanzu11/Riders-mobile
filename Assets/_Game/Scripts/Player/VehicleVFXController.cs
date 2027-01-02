@@ -27,6 +27,8 @@ namespace RidersMobile.Player
         [SerializeField] private TrailRenderer leftThrusterTrail;
         [SerializeField] private TrailRenderer rightThrusterTrail;
         [SerializeField] private TrailRenderer bikeTireTrail;
+        [SerializeField] private TrailRenderer leftTireTrack;
+        [SerializeField] private TrailRenderer rightTireTrack;
 
         [Header("Grounded Contact AO Shadow")]
         [SerializeField] private Transform vehicleContactShadow;
@@ -64,7 +66,9 @@ namespace RidersMobile.Player
             Renderer contactShadowRend = null,
             ParticleSystem landingShockwave = null,
             ParticleSystem hoverVortex = null,
-            ParticleSystem electricArcBurst = null)
+            ParticleSystem electricArcBurst = null,
+            TrailRenderer lTireTrack = null,
+            TrailRenderer rTireTrack = null)
         {
             UnsubscribeEvents();
             playerRb = rb;
@@ -79,6 +83,8 @@ namespace RidersMobile.Player
             leftThrusterTrail = leftTrail;
             rightThrusterTrail = rightTrail;
             bikeTireTrail = bikeTrail;
+            leftTireTrack = lTireTrack;
+            rightTireTrack = rTireTrack;
             vehicleContactShadow = contactShadow;
             vehicleContactShadowRenderer = contactShadowRend;
             landingShockwaveParticles = landingShockwave;
@@ -277,10 +283,28 @@ namespace RidersMobile.Player
                 rightThrusterTrail.widthMultiplier = isBoosting ? 0.34f : 0.18f;
             }
 
-            // 4. Bike rear tire carving trail
+            // 4. Bike/Moto/ATV tire carving trails & persistent dual snow/dirt rut tracks
+            bool isAtv = currentGear == GearType.TrailATV;
+            bool wheeledGrounded = !isHover && isGrounded && speed > 3.2f;
             if (bikeTireTrail != null)
             {
-                bikeTireTrail.emitting = !isHover && isGrounded && speed > 7f;
+                bikeTireTrail.emitting = !isHover && !isAtv && isGrounded && speed > 5.5f;
+            }
+            if (leftTireTrack != null)
+            {
+                Vector3 lp = leftTireTrack.transform.localPosition;
+                lp.x = isAtv ? -0.54f : 0f;
+                leftTireTrack.transform.localPosition = lp;
+                leftTireTrack.widthMultiplier = isAtv ? 0.30f : (currentGear == GearType.DirtMoto ? 0.22f : 0.14f);
+                leftTireTrack.emitting = wheeledGrounded;
+            }
+            if (rightTireTrack != null)
+            {
+                Vector3 rp = rightTireTrack.transform.localPosition;
+                rp.x = isAtv ? 0.54f : 0f;
+                rightTireTrack.transform.localPosition = rp;
+                rightTireTrack.widthMultiplier = isAtv ? 0.30f : 0.14f;
+                rightTireTrack.emitting = isAtv && wheeledGrounded;
             }
         }
 
@@ -404,10 +428,12 @@ namespace RidersMobile.Player
 
             if (gearSwitchBurstParticles != null)
             {
+                Color c = gear == GearType.Hoverboard ? new Color(0.14f, 0.92f, 1.00f, 0.95f)
+                        : (gear == GearType.DirtMoto ? new Color(1.00f, 0.28f, 0.18f, 0.95f)
+                        : (gear == GearType.TrailATV ? new Color(1.00f, 0.72f, 0.14f, 0.95f)
+                        : new Color(1.00f, 0.50f, 0.12f, 0.95f)));
                 var main = gearSwitchBurstParticles.main;
-                main.startColor = gear == GearType.MountainBike
-                    ? new Color(1.00f, 0.50f, 0.12f, 0.95f)
-                    : new Color(0.14f, 0.92f, 1.00f, 0.95f);
+                main.startColor = c;
                 gearSwitchBurstParticles.Emit(30);
             }
 

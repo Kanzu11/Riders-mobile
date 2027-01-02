@@ -65,13 +65,15 @@ namespace RidersMobile.Editor
             // Ensure base PlayerRig prefab, AppIcon, and Android 13 PlayerSettings are built first
             PrototypeSceneBuilder.BuildPrototypeScene();
 
-            // Explicitly enforce v0.7.0 / versionCode 8
-            PlayerSettings.bundleVersion = "0.7.0";
-            PlayerSettings.Android.bundleVersionCode = 8;
+            // Explicitly enforce v0.8.0 / versionCode 9
+            PlayerSettings.bundleVersion = "0.8.0";
+            PlayerSettings.Android.bundleVersionCode = 9;
 
             // Wire rigged GLB bike, +Z hoverboard, animated rider_character & environment prefabs
             RidersMobile.EditorTools.GlbRiderSetup.Setup();
             RidersMobile.EditorTools.GlbRiderSetup.BuildEnvironmentPrefabs();
+            RidersMobile.EditorTools.RealisticVehicleBuilder.BuildAndWireAllVehiclesIntoPlayerRig();
+            RidersMobile.EditorTools.DenseFoliageAssetBuilder.EnsureAll();
 
             if (!Directory.Exists(ChunksDir))
             {
@@ -188,6 +190,9 @@ namespace RidersMobile.Editor
             // Re-apply albedo-alpha PBR smoothness + Sobel normal maps to newly touched URP/Lit materials
             pbrAssets = ProceduralPBRTextureGenerator.GenerateAll();
 
+            // Upgrade HDRI skies, 1K PBR terrain sets & 3D nature prefabs with real CC0 1.0 Poly Haven assets
+            RidersMobile.EditorTools.CC0OpenAssetsIntegrator.IntegrateAll();
+
             // Configure mobile VFX, Post-Processing, Motion Blur, Planar/Volumetric mats & URP SSAO/RadialBlur Features
             VisualJuiceSetup.VfxAssets vfxAssets = VisualJuiceSetup.EnsureAllAssets();
             vfxAssets.contactShadowMat = pbrAssets.contactShadowMat;
@@ -244,7 +249,7 @@ namespace RidersMobile.Editor
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            Debug.Log($"[OpenWorldSceneBuilder] Built v0.7.0 MainMenu, OpenWorldCore, and {chunkScenePaths.Count} wide open-world chunk scenes ({buildScenes.Count} scenes total in Build Settings).");
+            Debug.Log($"[OpenWorldSceneBuilder] Built v0.8.0 MainMenu (4-Vehicle Mountain Showroom), OpenWorldCore (360° Infinite Dense World + Slow-Mo Radial Wheel), and {chunkScenePaths.Count} chunk scenes ({buildScenes.Count} total).");
         }
 
         private static MapWorldDefinition BuildBiomeChunks(
@@ -287,7 +292,7 @@ namespace RidersMobile.Editor
                 PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_0", root.transform, 6f, 26f, 0, isStart: true, isFinish: false, matCheckpoint);
                 PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_1", root.transform, 128f, 26f, 1, isStart: false, isFinish: false, matCheckpoint);
 
-                PlaceBiomePropsOnTerrain("UpperProps", root.transform, zStart + 18f, zEnd - 12f, 22f, biome, vfxAssets.contactShadowMat, seedOffset: 10);
+                PlaceBiomePropsOnTerrain("UpperProps", root.transform, zStart + 14f, zEnd - 10f, 15f, biome, vfxAssets.contactShadowMat, seedOffset: 10);
 
                 // Biome hero planar reflection & volumetric light shafts
                 if (biome.mapId == MapId.AlpinePeaks)
@@ -317,7 +322,7 @@ namespace RidersMobile.Editor
                     rampStartZ: zStart + 1f, rampEndZ: ProceduralBiomeTerrain.Cliff1LipZ,
                     width: 22f, lipBoost: 1.55f, zeroFriction, vfxAssets.contactShadowMat);
 
-                PlaceBiomePropsOnTerrain("MidProps", root.transform, ProceduralBiomeTerrain.Cliff1LandZ + 12f, zEnd - 14f, 24f, biome, vfxAssets.contactShadowMat, seedOffset: 40);
+                PlaceBiomePropsOnTerrain("MidProps", root.transform, ProceduralBiomeTerrain.Cliff1LandZ + 10f, zEnd - 10f, 16f, biome, vfxAssets.contactShadowMat, seedOffset: 40);
 
                 Material beamMat1 = GetBiomeVolumetricMat(biome.mapId, vfxAssets);
                 PlaceVolumetricSunBeams(root.transform, biome, ProceduralBiomeTerrain.Cliff1LipZ + 18f, beamMat1, count: 2);
@@ -549,13 +554,22 @@ namespace RidersMobile.Editor
             ActionCamera actionCam = camGo.AddComponent<ActionCamera>();
             actionCam.Configure(playerRig.transform, playerRb, gearSwitcher, cam);
 
-            gearSwitcher.Configure(
+            gearSwitcher.ConfigureAllVehicles(
                 playerRb,
                 playerRig.GetComponent<BikeController>(),
                 playerRig.GetComponent<HoverboardController>(),
+                playerRig.GetComponent<MotoController>(),
+                playerRig.GetComponent<AtvController>(),
                 playerRig.transform.Find("BikeVisual")?.gameObject,
                 playerRig.transform.Find("HoverboardVisual")?.gameObject,
+                playerRig.transform.Find("MotoVisual")?.gameObject,
+                playerRig.transform.Find("AtvVisual")?.gameObject,
                 actionCam);
+            RagdollCrashController ragdollCtrl = playerRig.GetComponent<RagdollCrashController>();
+            if (ragdollCtrl != null)
+            {
+                ragdollCtrl.Configure(playerRb, gearSwitcher, playerRig.transform.Find("rider_character"), actionCam);
+            }
             trickSystem.Configure(playerRb, gearSwitcher, actionCam);
 
             // WorldStreamer & CheckpointSystem
@@ -581,7 +595,16 @@ namespace RidersMobile.Editor
             VisualJuiceSetup.SetupBiomeParticles(cam, streamer, vfxAssets);
             VisualJuiceSetup.AttachAudioAndHaptics(systemsGo, playerRb, gearSwitcher, trickSystem, checkpoints, vfxAssets.ssaoFeatures);
 
-            // Low-consumption infinite world ring buffer beyond z = 780m
+            // Ultra-dense GPU-instanced 360° forests, boulders & tire-reactive wind grass (4 draw calls!)
+            RidersMobile.EditorTools.DenseFoliageAssetBuilder.FoliageAssets fa = RidersMobile.EditorTools.DenseFoliageAssetBuilder.EnsureAll();
+            DenseWorldFoliageRenderer denseFoliage = systemsGo.AddComponent<DenseWorldFoliageRenderer>();
+            denseFoliage.Configure(
+                playerRig.transform, streamer,
+                fa.pineGreenMesh, fa.pineSnowyMesh, fa.boulderMesh, fa.grassTuftMesh,
+                fa.pineGreenMat, fa.pineSnowyMat, fa.boulderMat,
+                fa.grassAlpineMat, fa.grassCanyonMat, fa.grassPineMat);
+
+            // Low-consumption 360° omnidirectional infinite mountain ring buffer
             InfiniteMountainStreamer infStreamer = systemsGo.AddComponent<InfiniteMountainStreamer>();
             PhysicsMaterial zeroFrictionMat = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>($"{MaterialsDir}/PM_ZeroFriction.physicMaterial");
             infStreamer.Configure(
@@ -595,8 +618,10 @@ namespace RidersMobile.Editor
                 vfxAssets.contactShadowMat,
                 AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/Prefabs/pine_tree_green.prefab"),
                 AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/Prefabs/pine_tree_snowy.prefab"),
-                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/Prefabs/rock_alpine.prefab"),
-                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/Prefabs/rock_canyon.prefab"));
+                AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabBoulderAlpine)
+                    ?? AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/Prefabs/rock_alpine.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabBoulderCanyon)
+                    ?? AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/Prefabs/rock_canyon.prefab"));
 
             // Mobile HUD Canvas (Controls + Speed + TrickScoreHUD + Sun Shafts + Loading Screen + Settings)
             BuildOpenWorldHud(playerRb, gearSwitcher, trickSystem, checkpoints, streamer, cam, sun, vfxAssets);
@@ -656,29 +681,31 @@ namespace RidersMobile.Editor
             VirtualJoystick joystick = joyBg.AddComponent<VirtualJoystick>();
             joystick.Configure(joyBg.GetComponent<RectTransform>(), joyHandle.GetComponent<RectTransform>(), 80f, 0.08f);
 
-            // Right Ergonomic Circular Thumb Arc (clean mobile labels, zero PC bracket clutter!)
+            // Right Ergonomic Circular 4-Button Thumb Arc (clean mobile labels, zero PC clutter!)
             MobileActionButton jumpBtn = CreateCircleActionButton("Btn_JumpTrick", "JUMP", uiFont,
-                hudRoot, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-145f, 160f),
-                new Vector2(188f, 188f), new Color(1.00f, 0.48f, 0.12f, 0.88f), vfxAssets.circleButtonSprite, 30);
+                hudRoot, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-142f, 152f),
+                new Vector2(182f, 182f), new Color(1.00f, 0.48f, 0.12f, 0.88f), vfxAssets.circleButtonSprite, 29);
             MobileActionButton boostBtn = CreateCircleActionButton("Btn_Boost", "BOOST", uiFont,
-                hudRoot, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-335f, 232f),
-                new Vector2(142f, 142f), new Color(0.10f, 0.80f, 1.00f, 0.86f), vfxAssets.circleButtonSprite, 23);
+                hudRoot, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-330f, 224f),
+                new Vector2(138f, 138f), new Color(0.10f, 0.80f, 1.00f, 0.86f), vfxAssets.circleButtonSprite, 22);
             MobileActionButton brakeBtn = CreateCircleActionButton("Btn_Brake", "BRAKE", uiFont,
-                hudRoot, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-340f, 95f),
-                new Vector2(134f, 134f), new Color(0.90f, 0.28f, 0.24f, 0.84f), vfxAssets.circleButtonSprite, 21);
-            MobileActionButton switchBtn = CreateActionButton("Btn_SwitchGear", "SWITCH GEAR", uiFont,
-                hudRoot, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-145f, 326f),
-                new Vector2(190f, 74f), new Color(0.62f, 0.28f, 0.96f, 0.90f));
-            if (s_BevelButtonSprite != null)
-            {
-                Image swImg = switchBtn.GetComponent<Image>();
-                swImg.sprite = s_BevelButtonSprite;
-                swImg.type = Image.Type.Sliced;
-            }
+                hudRoot, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-336f, 90f),
+                new Vector2(130f, 130f), new Color(0.90f, 0.28f, 0.24f, 0.84f), vfxAssets.circleButtonSprite, 20);
+            MobileActionButton switchBtn = CreateCircleActionButton("Btn_SwitchGear", "CHANGE", uiFont,
+                hudRoot, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-142f, 344f),
+                new Vector2(142f, 142f), new Color(1f, 1f, 1f, 0.94f),
+                vfxAssets.vehicleWheelIconSprite != null ? vfxAssets.vehicleWheelIconSprite : vfxAssets.circleButtonSprite, 17);
             Text swLbl = switchBtn.GetComponentInChildren<Text>();
-            if (swLbl != null) swLbl.fontSize = 21;
+            if (swLbl != null)
+            {
+                swLbl.rectTransform.anchoredPosition = new Vector2(0f, -44f);
+                swLbl.color = new Color(1f, 1f, 1f, 0.96f);
+            }
 
             inputManager.Configure(joystick, jumpBtn, boostBtn, switchBtn, null, brakeBtn);
+
+            // Slow-Mo Circular Vehicle Selector Wheel (Hold-Drag-Release OR Tap-to-Open!)
+            BuildVehicleRadialWheelOverlay(hudRoot, uiFont, gearSwitcher, switchBtn, vfxAssets);
 
             // Top-Left: Menu + Peak buttons + Map & Gear status
             Button menuBtn = CreateStandardButton("Btn_MainMenu", "MENU", uiFont, hudRoot,
@@ -723,7 +750,13 @@ namespace RidersMobile.Editor
                 24, TextAnchor.MiddleCenter, new Color(1f, 0.92f, 0.28f, 1f),
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -206f), new Vector2(720f, 36f));
 
-            // Top-Right (strictly inset inside SafeAreaRoot so KM/H and SCORE NEVER clip!)
+            // Top-Right frosted pill backing so KM/H and SCORE always read crisply over bright snow & HDR sun
+            GameObject speedPill = CreateUiPanel("TopRightGlassPill", hudRoot,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-16f, -18f), new Vector2(368f, 134f), new Color(0.03f, 0.06f, 0.12f, 0.52f));
+            speedPill.GetComponent<Image>().raycastTarget = false;
+            if (s_BevelButtonSprite != null) { speedPill.GetComponent<Image>().sprite = s_BevelButtonSprite; speedPill.GetComponent<Image>().type = Image.Type.Sliced; }
+
             Text speedText = CreateUiText("SpeedText", hudRoot, uiFont, "000 <size=22>KM/H</size>",
                 46, TextAnchor.MiddleRight, Color.white,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-190f, -50f), new Vector2(320f, 60f));
@@ -745,22 +778,8 @@ namespace RidersMobile.Editor
                 new Vector2(0f, 1f), new Vector2(422f, -46f),
                 pauseTimeWhenOpen: true, showMainMenuButton: true);
 
-            // Screen-space Sun Halo & God-Ray Shafts Overlay
-            if (vfxAssets.sunHaloSprite != null)
-            {
-                GameObject haloGo = new GameObject("SunShaftsHaloOverlay");
-                haloGo.transform.SetParent(canvasGo.transform, false);
-                haloGo.transform.SetAsFirstSibling();
-                RectTransform haloRt = haloGo.AddComponent<RectTransform>();
-                haloRt.pivot = new Vector2(0.5f, 0.5f);
-                haloRt.sizeDelta = new Vector2(820f, 820f);
-                Image haloImg = haloGo.AddComponent<Image>();
-                haloImg.sprite = vfxAssets.sunHaloSprite;
-                haloImg.raycastTarget = false;
-                haloImg.color = new Color(1f, 0.96f, 0.85f, 0f);
-                SunShaftsController shaftCtrl = canvasGo.AddComponent<SunShaftsController>();
-                shaftCtrl.Configure(mainCam, sun, haloRt, haloImg);
-            }
+            // Cinematic Multi-Element Sun Flare & God-Ray Shafts Overlay
+            AttachCinemaSunFlareOverlay(canvasGo.transform, mainCam, sun, vfxAssets);
 
             // Polished Loading Screen covering initial chunk stream on frame 0
             VisualJuiceSetup.BuildLoadingScreenOverlay(canvasGo.transform, uiFont, vfxAssets.bevelButtonSprite, waitOnWorldStart: true);
@@ -857,105 +876,66 @@ namespace RidersMobile.Editor
                 new Vector3(3.8f, 5.2f, 3.8f),
                 vfxAssets.volumetricBeamAlpineMat);
 
-            // Load GLBs & Hero PBR materials DIRECTLY by path (never rely on palette surviving 14 scene unloads!)
+            // Load GLBs, Vehicle Prefabs & Hero PBR materials DIRECTLY by path
             GameObject directBikeGlb = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/mountain_bike.glb");
-            GameObject directHoverGlb = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/Prefabs/hoverboard_oriented.prefab")
-                                     ?? AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/hoverboard.glb");
+            GameObject directHoverPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Imported/Hoverboard_Wrapper.prefab")
+                                        ?? AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/Prefabs/hoverboard_oriented.prefab");
+            GameObject directMotoPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.RealisticVehicleBuilder.MotoPrefabPath);
+            GameObject directAtvPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.RealisticVehicleBuilder.AtvPrefabPath);
             GameObject directRiderGlb = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/rider_character.glb");
             Material heroBikeMat = AssetDatabase.LoadAssetAtPath<Material>(RidersMobile.EditorTools.GlbRiderSetup.HeroBikeMatPath);
             Material heroRiderMat = AssetDatabase.LoadAssetAtPath<Material>(RidersMobile.EditorTools.GlbRiderSetup.HeroRiderMatPath);
             RuntimeAnimatorController rCtrl = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/_Game/Models/GLB/RiderAnimator.controller");
 
-            // SOLO CENTER-STAGE Bike + Rider Showroom Rig (zero-twist IK active pedalling!)
-            GameObject bikeShowcase = new GameObject("BikeShowcase");
-            bikeShowcase.transform.SetParent(turntable.transform, false);
-            bikeShowcase.transform.localPosition = new Vector3(0f, 0.02f, 0f);
-            bikeShowcase.transform.localRotation = Quaternion.Euler(0f, 142f, 0f);
+            // Scenic 3D Alpine Mountain Vista + Pine Forest framing the panoramic HDRI horizon!
+            BuildShowroomMountainVista(biomes[0].terrainMat, vfxAssets.contactShadowMat);
 
-            if (directBikeGlb != null)
-            {
-                GameObject customBike = (GameObject)PrefabUtility.InstantiatePrefab(directBikeGlb, bikeShowcase.transform);
-                customBike.name = "mountain_bike";
-                customBike.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-                RidersMobile.EditorTools.GlbRiderSetup.ApplyHeroMaterial(customBike, heroBikeMat);
-
-                Animator bikeRiderAnim = null;
-                Transform bikeRiderTf = null;
-                if (directRiderGlb != null)
-                {
-                    GameObject bRider = (GameObject)PrefabUtility.InstantiatePrefab(directRiderGlb, bikeShowcase.transform);
-                    bRider.name = "rider_character";
-                    bRider.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-                    RidersMobile.EditorTools.GlbRiderSetup.ApplyHeroMaterial(bRider, heroRiderMat);
-                    bikeRiderTf = bRider.transform;
-                    bikeRiderAnim = bRider.GetComponentInChildren<Animator>(true);
-                    if (bikeRiderAnim != null && rCtrl != null)
-                    {
-                        bikeRiderAnim.runtimeAnimatorController = rCtrl;
-                        bikeRiderAnim.applyRootMotion = false;
-                        bikeRiderAnim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-                    }
-                }
-
-                RiderAnimationDriver bikeDemo = bikeShowcase.AddComponent<RiderAnimationDriver>();
-                bikeDemo.Configure(bikeRiderAnim, bikeRiderTf, customBike.transform, null,
-                    demoMode: true, showroomGear: GearType.MountainBike, showroomSpeed: 8.0f);
-            }
+            // 1. SOLO CENTER-STAGE Carbon DH Bike + Rider Rig
+            GameObject bikeShowcase = BuildShowroomRig(
+                "BikeShowcase", turntable.transform, new Vector3(0f, 0.02f, 0f), 142f,
+                directBikeGlb, "mountain_bike", heroBikeMat, directRiderGlb, heroRiderMat, rCtrl,
+                GearType.MountainBike, 1f);
+            bikeShowcase.SetActive(false);
 
             GameObject bikeFocus = new GameObject("BikeFocusPoint");
-            bikeFocus.transform.SetParent(bikeShowcase.transform, false);
+            bikeFocus.transform.SetParent(turntable.transform, false);
             bikeFocus.transform.localPosition = new Vector3(0f, 0.90f, 0f);
 
-            // SOLO CENTER-STAGE Hoverboard + Rider Showroom Rig (starts hidden until toggled)
-            GameObject hoverShowcase = new GameObject("HoverShowcase");
-            hoverShowcase.transform.SetParent(turntable.transform, false);
-            hoverShowcase.transform.localPosition = new Vector3(0f, 0.14f, 0f);
-            hoverShowcase.transform.localRotation = Quaternion.Euler(0f, 148f, 0f);
-
-            if (directHoverGlb != null)
+            // 2. SOLO CENTER-STAGE High-Poly 12MB Hoverboard + Rider Rig
+            GameObject hoverShowcase = BuildShowroomRig(
+                "HoverShowcase", turntable.transform, new Vector3(0f, 0.14f, 0f), 148f,
+                directHoverPrefab, "hoverboard", null, directRiderGlb, heroRiderMat, rCtrl,
+                GearType.Hoverboard, 1.12f);
+            if (hoverShowcase != null)
             {
-                GameObject customHover = (GameObject)PrefabUtility.InstantiatePrefab(directHoverGlb, hoverShowcase.transform);
-                customHover.name = "hoverboard";
-                customHover.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-
                 GameObject hGlowGo = new GameObject("HoverGlow");
                 hGlowGo.transform.SetParent(hoverShowcase.transform, false);
                 hGlowGo.transform.localPosition = new Vector3(0f, 0.08f, 0f);
                 Light hGlow = hGlowGo.AddComponent<Light>();
                 hGlow.type = LightType.Point;
                 hGlow.color = new Color(0.10f, 0.90f, 1.00f);
-                hGlow.intensity = 3.5f;
-                hGlow.range = 5.5f;
-
-                Animator hoverRiderAnim = null;
-                Transform hoverRiderTf = null;
-                if (directRiderGlb != null)
-                {
-                    GameObject hRider = (GameObject)PrefabUtility.InstantiatePrefab(directRiderGlb, hoverShowcase.transform);
-                    hRider.name = "rider_character";
-                    hRider.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-                    RidersMobile.EditorTools.GlbRiderSetup.ApplyHeroMaterial(hRider, heroRiderMat);
-                    hoverRiderTf = hRider.transform;
-                    hoverRiderAnim = hRider.GetComponentInChildren<Animator>(true);
-                    if (hoverRiderAnim != null && rCtrl != null)
-                    {
-                        hoverRiderAnim.runtimeAnimatorController = rCtrl;
-                        hoverRiderAnim.applyRootMotion = false;
-                        hoverRiderAnim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-                    }
-                }
-
-                RiderAnimationDriver hoverDemo = hoverShowcase.AddComponent<RiderAnimationDriver>();
-                hoverDemo.Configure(hoverRiderAnim, hoverRiderTf, null, customHover.transform,
-                    demoMode: true, showroomGear: GearType.Hoverboard, showroomSpeed: 8.0f);
+                hGlow.intensity = 4.5f;
+                hGlow.range = 6.0f;
             }
             hoverShowcase.SetActive(false);
 
             GameObject hoverFocus = new GameObject("HoverFocusPoint");
-            hoverFocus.transform.SetParent(hoverShowcase.transform, false);
-            hoverFocus.transform.localPosition = new Vector3(0f, 0.90f, 0f);
+            hoverFocus.transform.SetParent(turntable.transform, false);
+            hoverFocus.transform.localPosition = new Vector3(0f, 0.92f, 0f);
 
-            // NO giant ugly grey cubes blocking the panoramic HDRI mountain sky!
+            // 3. SOLO CENTER-STAGE 450cc Enduro Dirt Moto + Rider Rig (DEFAULT HERO!)
+            GameObject motoShowcase = BuildShowroomRig(
+                "MotoShowcase", turntable.transform, new Vector3(0f, 0.02f, 0f), 142f,
+                directMotoPrefab, "DirtMoto_Model", null, directRiderGlb, heroRiderMat, rCtrl,
+                GearType.DirtMoto, 1f);
+            if (motoShowcase != null) motoShowcase.SetActive(true);
+
+            // 4. SOLO CENTER-STAGE 4x4 Quad ATV + Rider Rig
+            GameObject atvShowcase = BuildShowroomRig(
+                "AtvShowcase", turntable.transform, new Vector3(0f, 0.02f, 0f), 140f,
+                directAtvPrefab, "TrailATV_Model", null, directRiderGlb, heroRiderMat, rCtrl,
+                GearType.TrailATV, 1f);
+            if (atvShowcase != null) atvShowcase.SetActive(false);
 
             // Close-Up Professional Main Menu Showcase Camera
             GameObject camGo = new GameObject("Main Camera");
@@ -963,7 +943,7 @@ namespace RidersMobile.Editor
             Camera cam = camGo.AddComponent<Camera>();
             cam.clearFlags = skyAssets.alpineSkybox != null ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.50f, 0.72f, 0.94f, 1f);
-            cam.fieldOfView = 37f;
+            cam.fieldOfView = 38f;
             camGo.transform.position = stageRoot.transform.position + new Vector3(0.32f, 2.02f, -2.55f);
             camGo.transform.LookAt(bikeFocus.transform.position);
             camGo.AddComponent<AudioListener>();
@@ -973,7 +953,7 @@ namespace RidersMobile.Editor
             showcaseCam.Configure(
                 cam, turntable.transform, bikeFocus.transform, hoverFocus.transform, keyLight, ring.GetComponent<Renderer>(),
                 skyAssets.alpineSkybox, skyAssets.canyonSkybox, skyAssets.pineSkybox);
-            showcaseCam.SetShowcaseRigs(bikeShowcase, hoverShowcase);
+            showcaseCam.SetShowcaseRigs(bikeShowcase, hoverShowcase, motoShowcase, atvShowcase);
 
             // EventSystem (New Input System)
             GameObject esGo = new GameObject("EventSystem");
@@ -1060,19 +1040,25 @@ namespace RidersMobile.Editor
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(36f, -456f), new Vector2(-72f, 36f));
             modeDescText.horizontalOverflow = HorizontalWrapMode.Wrap;
 
-            // Starting Gear Showcase Selector
-            CreateUiText("LblGear", panel.transform, uiFont, "SHOWCASE GEAR",
-                18, TextAnchor.MiddleLeft, new Color(0.85f, 0.90f, 0.98f, 0.82f),
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(36f, -512f), new Vector2(-72f, 26f));
+            // Starting Vehicle Selector (2x2 Grid for ALL 4 Realistic Vehicles!)
+            CreateUiText("LblGear", panel.transform, uiFont, "SELECT VEHICLE (OR CHANGE IN SLOW-MO)",
+                17, TextAnchor.MiddleLeft, new Color(0.85f, 0.90f, 0.98f, 0.82f),
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(36f, -502f), new Vector2(-72f, 26f));
 
-            Button bikeBtn = CreateStandardButton("Btn_BikeGear", "MOUNTAIN BIKE", uiFont, panel.transform,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(174f, -558f), new Vector2(276f, 54f),
-                new Color(0.62f, 0.30f, 0.98f, 0.95f), 20);
-            Button hoverBtn = CreateStandardButton("Btn_HoverboardGear", "HOVERBOARD", uiFont, panel.transform,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(466f, -558f), new Vector2(276f, 54f),
-                new Color(0.10f, 0.14f, 0.22f, 0.85f), 20);
+            Button motoBtn = CreateStandardButton("Btn_MotoGear", "ENDURO MOTO", uiFont, panel.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(174f, -550f), new Vector2(276f, 52f),
+                new Color(1.00f, 0.28f, 0.18f, 0.95f), 19);
+            Button atvBtn = CreateStandardButton("Btn_AtvGear", "4x4 QUAD ATV", uiFont, panel.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(466f, -550f), new Vector2(276f, 52f),
+                new Color(0.10f, 0.14f, 0.22f, 0.85f), 19);
+            Button bikeBtn = CreateStandardButton("Btn_BikeGear", "CARBON DH BIKE", uiFont, panel.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(174f, -612f), new Vector2(276f, 52f),
+                new Color(0.10f, 0.14f, 0.22f, 0.85f), 19);
+            Button hoverBtn = CreateStandardButton("Btn_HoverboardGear", "PRO HOVERBOARD", uiFont, panel.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(466f, -612f), new Vector2(276f, 52f),
+                new Color(0.10f, 0.14f, 0.22f, 0.85f), 19);
 
-            // Best Run Stats Box (cleanly anchored above Drop In, NEVER overlaps Gear buttons!)
+            // Best Run Stats Box (cleanly anchored above Drop In, NEVER overlaps Vehicle Grid!)
             GameObject statsBox = CreateUiPanel("BestStatsBox", panel.transform,
                 new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 128f), new Vector2(-72f, 76f), new Color(0.02f, 0.04f, 0.08f, 0.65f));
@@ -1087,10 +1073,23 @@ namespace RidersMobile.Editor
                 new Vector2(568f, 78f), new Color(0.16f, 0.86f, 0.42f, 0.96f), 32);
             Text playLabel = playBtn.GetComponentInChildren<Text>();
 
-            // Subtle drag hint on right showcase area
+            // Bottom-Right Sleek Animated Vehicle Spec Bars Card
+            GameObject specCard = CreateUiPanel("VehicleSpecCard", menuSafe.transform,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-34f, 72f), new Vector2(360f, 178f), new Color(0.04f, 0.07f, 0.13f, 0.78f));
+            if (s_BevelButtonSprite != null) { specCard.GetComponent<Image>().sprite = s_BevelButtonSprite; specCard.GetComponent<Image>().type = Image.Type.Sliced; }
+            Text specTitle = CreateUiText("SpecVehicleTitle", specCard.transform, uiFont, "ENDURO MOTO",
+                20, TextAnchor.MiddleLeft, Color.white,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -24f), new Vector2(-36f, 28f));
+            Image spdFill = CreateSpecBarRow(specCard.transform, uiFont, "SPEED", -58f, new Color(1f, 0.38f, 0.22f));
+            Image gripFill = CreateSpecBarRow(specCard.transform, uiFont, "GRIP", -88f, new Color(0.24f, 0.88f, 0.48f));
+            Image airFill = CreateSpecBarRow(specCard.transform, uiFont, "AIR", -118f, new Color(0.16f, 0.84f, 1f));
+            Image suspFill = CreateSpecBarRow(specCard.transform, uiFont, "SUSP", -148f, new Color(1f, 0.76f, 0.20f));
+
+            // Subtle drag hint beneath spec card
             CreateUiText("DragHint", menuSafe.transform, uiFont, "DRAG TO SPIN SHOWCASE  ↔",
-                19, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.82f),
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-380f, 44f), new Vector2(460f, 32f));
+                17, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.80f),
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-214f, 40f), new Vector2(360f, 28f));
 
             controller.Configure(
                 alpineBtn, alpineBtn.GetComponent<Image>(),
@@ -1103,6 +1102,12 @@ namespace RidersMobile.Editor
                 playBtn, playLabel,
                 mapTitleText, mapDescText, modeDescText, bestStatsText,
                 showcaseCam);
+            controller.ConfigureExtras(
+                motoBtn, motoBtn.GetComponent<Image>(),
+                atvBtn, atvBtn.GetComponent<Image>(),
+                specTitle, spdFill, gripFill, airFill, suspFill);
+
+            AttachCinemaSunFlareOverlay(canvasGo.transform, cam, keyLight, vfxAssets);
 
             VisualJuiceSetup.BuildPauseSettingsOverlay(
                 menuSafe.transform, uiFont,
@@ -1177,6 +1182,270 @@ namespace RidersMobile.Editor
             }
         }
 
+        private static void BuildVehicleRadialWheelOverlay(
+            Transform hudRoot, Font uiFont, GearSwitcher gearSwitcher, MobileActionButton trigBtn, VisualJuiceSetup.VfxAssets vfxAssets)
+        {
+            GameObject root = CreateUiPanel("VehicleRadialWheelModal", hudRoot,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero, new Color(0.01f, 0.03f, 0.07f, 0.56f));
+            CanvasGroup group = root.AddComponent<CanvasGroup>();
+
+            GameObject dial = CreateUiPanel("RadialDial", root.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(620f, 620f), new Color(1f, 1f, 1f, 0.96f));
+            if (vfxAssets.radialWheelRingSprite != null) dial.GetComponent<Image>().sprite = vfxAssets.radialWheelRingSprite;
+            dial.GetComponent<Image>().raycastTarget = false;
+
+            Button centerClose = CreateStandardButton("Btn_RadialResume", "RESUME", uiFont, dial.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(180f, 180f),
+                new Color(0.06f, 0.11f, 0.19f, 0.92f), 20);
+            if (vfxAssets.circleButtonSprite != null) centerClose.GetComponent<Image>().sprite = vfxAssets.circleButtonSprite;
+
+            Text previewLbl = CreateUiText("RadialPreviewLabel", dial.transform, uiFont, "ENDURO MOTO",
+                22, TextAnchor.MiddleCenter, new Color(0.28f, 0.92f, 1f, 1f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -34f), new Vector2(220f, 32f));
+
+            Button motoBtn = CreateRadialNode("Node_Moto", "MOTO\n450cc", uiFont, dial.transform, new Vector2(0f, 206f), vfxAssets.circleButtonSprite, new Color(1f, 0.28f, 0.18f, 0.95f));
+            Button atvBtn = CreateRadialNode("Node_ATV", "4x4\nATV", uiFont, dial.transform, new Vector2(206f, 0f), vfxAssets.circleButtonSprite, new Color(1f, 0.68f, 0.14f, 0.95f));
+            Button hoverBtn = CreateRadialNode("Node_Hover", "HOVER\nBOARD", uiFont, dial.transform, new Vector2(0f, -206f), vfxAssets.circleButtonSprite, new Color(0.12f, 0.88f, 1f, 0.95f));
+            Button bikeBtn = CreateRadialNode("Node_Bike", "CARBON\nBIKE", uiFont, dial.transform, new Vector2(-206f, 0f), vfxAssets.circleButtonSprite, new Color(0.68f, 0.34f, 1f, 0.95f));
+
+            CreateUiText("RadialHint", root.transform, uiFont, "SLOW-MO 0.10x  •  TAP OR FLICK VEHICLE",
+                20, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.86f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -354f), new Vector2(640f, 34f));
+
+            VehicleRadialWheelUI wheelUI = hudRoot.gameObject.AddComponent<VehicleRadialWheelUI>();
+            wheelUI.Configure(
+                gearSwitcher, root, group, dial.GetComponent<RectTransform>(), previewLbl, trigBtn,
+                motoBtn, motoBtn.GetComponent<Image>(),
+                atvBtn, atvBtn.GetComponent<Image>(),
+                hoverBtn, hoverBtn.GetComponent<Image>(),
+                bikeBtn, bikeBtn.GetComponent<Image>(),
+                centerClose);
+            root.SetActive(false);
+        }
+
+        private static Button CreateRadialNode(string name, string label, Font font, Transform parent, Vector2 pos, Sprite circleSprite, Color bgCol)
+        {
+            Button btn = CreateStandardButton(name, label, font, parent,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), pos, new Vector2(154f, 154f), bgCol, 22);
+            if (circleSprite != null) btn.GetComponent<Image>().sprite = circleSprite;
+            return btn;
+        }
+
+        private static void AttachCinemaSunFlareOverlay(Transform canvasTransform, Camera cam, Light sun, VisualJuiceSetup.VfxAssets vfxAssets)
+        {
+            if (vfxAssets.sunHaloSprite == null) return;
+            GameObject haloGo = new GameObject("SunShaftsHaloOverlay");
+            haloGo.transform.SetParent(canvasTransform, false);
+            haloGo.transform.SetAsFirstSibling();
+            RectTransform haloRt = haloGo.AddComponent<RectTransform>();
+            haloRt.pivot = new Vector2(0.5f, 0.5f);
+            haloRt.sizeDelta = new Vector2(880f, 880f);
+            Image haloImg = haloGo.AddComponent<Image>();
+            haloImg.sprite = vfxAssets.sunHaloSprite;
+            haloImg.raycastTarget = false;
+            haloImg.color = new Color(1f, 0.96f, 0.85f, 0f);
+
+            RectTransform streakRt = null;
+            Image streakImg = null;
+            if (vfxAssets.anamorphicStreakSprite != null)
+            {
+                GameObject sGo = new GameObject("SunAnamorphicStreak");
+                sGo.transform.SetParent(canvasTransform, false);
+                sGo.transform.SetAsFirstSibling();
+                streakRt = sGo.AddComponent<RectTransform>();
+                streakRt.pivot = new Vector2(0.5f, 0.5f);
+                streakRt.sizeDelta = new Vector2(1600f, 110f);
+                streakImg = sGo.AddComponent<Image>();
+                streakImg.sprite = vfxAssets.anamorphicStreakSprite;
+                streakImg.raycastTarget = false;
+                streakImg.color = new Color(1f, 0.95f, 0.82f, 0f);
+            }
+
+            RectTransform[] gRects = new RectTransform[3];
+            Image[] gImgs = new Image[3];
+            if (vfxAssets.lensBokehSprite != null)
+            {
+                float[] sizes = { 120f, 190f, 88f };
+                for (int i = 0; i < 3; i++)
+                {
+                    GameObject gGo = new GameObject($"SunBokehGhost_{i}");
+                    gGo.transform.SetParent(canvasTransform, false);
+                    gGo.transform.SetAsFirstSibling();
+                    gRects[i] = gGo.AddComponent<RectTransform>();
+                    gRects[i].pivot = new Vector2(0.5f, 0.5f);
+                    gRects[i].sizeDelta = new Vector2(sizes[i], sizes[i]);
+                    gImgs[i] = gGo.AddComponent<Image>();
+                    gImgs[i].sprite = vfxAssets.lensBokehSprite;
+                    gImgs[i].raycastTarget = false;
+                    gImgs[i].color = new Color(1f, 0.95f, 0.85f, 0f);
+                }
+            }
+
+            SunShaftsController shaftCtrl = canvasTransform.gameObject.AddComponent<SunShaftsController>();
+            shaftCtrl.Configure(cam, sun, haloRt, haloImg, streakRt, streakImg, gRects, gImgs);
+        }
+
+        private static GameObject BuildShowroomRig(
+            string rigName, Transform parent, Vector3 localPos, float yawDeg,
+            GameObject vehiclePrefab, string vehicleName, Material vehicleOverrideMat,
+            GameObject riderPrefab, Material riderMat, RuntimeAnimatorController rCtrl,
+            GearType gearType, float vehicleScale)
+        {
+            GameObject rig = new GameObject(rigName);
+            rig.transform.SetParent(parent, false);
+            rig.transform.localPosition = localPos;
+            rig.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            Transform vehTf = null;
+            if (vehiclePrefab != null)
+            {
+                GameObject veh = (GameObject)PrefabUtility.InstantiatePrefab(vehiclePrefab, rig.transform);
+                veh.name = vehicleName;
+                veh.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                veh.transform.localScale = Vector3.one * vehicleScale;
+                if (vehicleOverrideMat != null)
+                    RidersMobile.EditorTools.GlbRiderSetup.ApplyHeroMaterial(veh, vehicleOverrideMat);
+                vehTf = veh.transform;
+            }
+
+            Animator rAnim = null;
+            Transform rTf = null;
+            if (riderPrefab != null)
+            {
+                GameObject r = (GameObject)PrefabUtility.InstantiatePrefab(riderPrefab, rig.transform);
+                r.name = "rider_character";
+                r.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                if (riderMat != null) RidersMobile.EditorTools.GlbRiderSetup.ApplyHeroMaterial(r, riderMat);
+                rTf = r.transform;
+                rAnim = r.GetComponentInChildren<Animator>(true);
+                if (rAnim != null && rCtrl != null)
+                {
+                    rAnim.runtimeAnimatorController = rCtrl;
+                    rAnim.applyRootMotion = false;
+                    rAnim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                }
+            }
+
+            RiderAnimationDriver demo = rig.AddComponent<RiderAnimationDriver>();
+            demo.Configure(
+                rAnim, rTf,
+                gearType == GearType.MountainBike ? vehTf : null,
+                gearType == GearType.Hoverboard ? vehTf : null,
+                demoMode: true, showroomGear: gearType, showroomSpeed: 8.0f);
+            if (gearType == GearType.DirtMoto) demo.SetExtraVehicleRoots(vehTf, null);
+            else if (gearType == GearType.TrailATV) demo.SetExtraVehicleRoots(null, vehTf);
+
+            WindClothDriver wind = rig.AddComponent<WindClothDriver>();
+            wind.Configure(null, rTf, demoBreeze: true);
+            return rig;
+        }
+
+        private static void BuildShowroomMountainVista(Material terrainMat, Material contactShadowMat)
+        {
+            GameObject vistaRoot = new GameObject("ShowroomMountainVista");
+            // Create a sweeping curved alpine ridge ring far behind the turntable (Z=+18..+110m) so sky & sun shine right over peaks!
+            const int cols = 48, rows = 16;
+            Vector3[] verts = new Vector3[(cols + 1) * (rows + 1)];
+            Color[] colors = new Color[(cols + 1) * (rows + 1)];
+            int[] tris = new int[cols * rows * 6];
+            int idx = 0;
+            for (int r = 0; r <= rows; r++)
+            {
+                float tr = r / (float)rows;
+                for (int c = 0; c <= cols; c++)
+                {
+                    float tc = c / (float)cols;
+                    float ang = Mathf.Lerp(-88f, 88f, tc) * Mathf.Deg2Rad;
+                    float rad = Mathf.Lerp(14f, 128f, tr);
+                    float x = Mathf.Sin(ang) * rad;
+                    float z = Mathf.Cos(ang) * rad;
+                    float h = -1.2f + tr * tr * 22f + Mathf.PerlinNoise(x * 0.045f + 9f, z * 0.045f + 3f) * (18f * tr);
+                    verts[idx] = new Vector3(x, h, z);
+                    float rock = Mathf.Clamp01(tr * 0.9f);
+                    colors[idx] = new Color(1f - rock * 0.55f, rock * 0.55f, 0f, 0.9f);
+                    idx++;
+                }
+            }
+            int t = 0;
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    int a = r * (cols + 1) + c;
+                    int b = a + cols + 1;
+                    tris[t++] = a; tris[t++] = b; tris[t++] = a + 1;
+                    tris[t++] = a + 1; tris[t++] = b; tris[t++] = b + 1;
+                }
+            }
+            Mesh m = new Mesh { name = "ShowroomVista_Mesh" };
+            m.vertices = verts; m.colors = colors; m.triangles = tris;
+            m.RecalculateNormals(); m.RecalculateBounds();
+            string mPath = "Assets/_Game/Models/ProceduralTerrain/ShowroomVista_Mesh.asset";
+            Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(mPath);
+            if (existing != null) { EditorUtility.CopySerialized(m, existing); Object.DestroyImmediate(m); m = existing; }
+            else AssetDatabase.CreateAsset(m, mPath);
+
+            GameObject ringGo = new GameObject("VistaRidgeMesh");
+            ringGo.transform.SetParent(vistaRoot.transform, false);
+            ringGo.AddComponent<MeshFilter>().sharedMesh = m;
+            MeshRenderer mr = ringGo.AddComponent<MeshRenderer>();
+            if (terrainMat != null) mr.sharedMaterial = terrainMat;
+
+            // Scatter 16 scenic snowy GLB pines + photogrammetry CC0 boulders flanking the background vista
+            GameObject pine = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/Prefabs/pine_tree_snowy.prefab");
+            GameObject cc0Rock = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabBoulderAlpine);
+            if (pine != null)
+            {
+                for (int i = 0; i < 16; i++)
+                {
+                    float ang = Mathf.Lerp(-68f, 68f, i / 15f) * Mathf.Deg2Rad;
+                    if (Mathf.Abs(ang) < 0.18f) continue;
+                    float rad = 16f + (i % 3) * 8f;
+                    float x = Mathf.Sin(ang) * rad;
+                    float z = Mathf.Cos(ang) * rad;
+                    float y = -0.8f + Mathf.Pow(rad / 128f, 2f) * 16f;
+                    GameObject tree = (GameObject)PrefabUtility.InstantiatePrefab(pine, vistaRoot.transform);
+                    tree.transform.SetPositionAndRotation(new Vector3(x, y, z), Quaternion.Euler(0f, i * 47f, 0f));
+                    tree.transform.localScale = Vector3.one * (1.25f + (i % 4) * 0.25f);
+                }
+            }
+            if (cc0Rock != null)
+            {
+                for (int i = 0; i < 6; i++)
+                {
+                    float ang = Mathf.Lerp(-55f, 55f, i / 5f) * Mathf.Deg2Rad;
+                    float rad = 13f + (i % 2) * 5f;
+                    float x = Mathf.Sin(ang) * rad;
+                    float z = Mathf.Cos(ang) * rad;
+                    GameObject rock = (GameObject)PrefabUtility.InstantiatePrefab(cc0Rock, vistaRoot.transform);
+                    rock.transform.SetPositionAndRotation(new Vector3(x, -0.9f, z), Quaternion.Euler(0f, i * 63f, 0f));
+                    rock.transform.localScale = Vector3.one * (2.2f + (i % 3) * 0.6f);
+                }
+            }
+        }
+
+        private static Image CreateSpecBarRow(Transform parent, Font font, string label, float yOffset, Color fillCol)
+        {
+            CreateUiText("Lbl_" + label, parent, font, label, 15, TextAnchor.MiddleLeft,
+                new Color(0.84f, 0.90f, 0.98f, 0.90f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(48f, yOffset), new Vector2(68f, 22f));
+            GameObject bg = CreateUiPanel("Bg_" + label, parent,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 0.5f),
+                new Vector2(86f, yOffset), new Vector2(-108f, 12f), new Color(1f, 1f, 1f, 0.14f));
+            bg.GetComponent<Image>().raycastTarget = false;
+            GameObject fill = CreateUiPanel("Fill_" + label, bg.transform,
+                Vector2.zero, Vector2.one, new Vector2(0f, 0.5f),
+                Vector2.zero, Vector2.zero, fillCol);
+            Image fi = fill.GetComponent<Image>();
+            fi.type = Image.Type.Filled;
+            fi.fillMethod = Image.FillMethod.Horizontal;
+            fi.fillAmount = 0.8f;
+            fi.raycastTarget = false;
+            return fi;
+        }
+
         private static void PlaceBiomePropsOnTerrain(
             string groupName,
             Transform parent,
@@ -1191,14 +1460,14 @@ namespace RidersMobile.Editor
             group.transform.SetParent(parent);
             int seed = seedOffset;
 
-            // Scatter natural open-world glades across the wide 600m mountain expanse (all directions rideable!)
+            // Scatter lush natural open-world glades across the wide 600m mountain expanse
             for (float z = zStart; z < zEnd; z += stepZ)
             {
                 float cx = ProceduralBiomeTerrain.EvaluateCorridorCenterX(biome.mapId, z);
-                float[] offsets = { -220f, -155f, -112f, -48f, -26f, 26f, 52f, 118f, 165f, 225f };
+                float[] offsets = { -250f, -210f, -172f, -135f, -98f, -66f, -38f, -24f, 24f, 40f, 70f, 104f, 142f, 180f, 218f, 256f };
                 for (int i = 0; i < offsets.Length; i++)
                 {
-                    if (((seed + i * 7) % 3) == 0) { seed++; continue; } // Natural open meadows & sightlines
+                    if (((seed + i * 7) % 4) == 0) { seed++; continue; } // Natural open meadows & sightlines
                     float jitterX = ((seed * 17) % 21) - 10f;
                     float jitterZ = ((seed * 13) % 15) - 7f;
                     float x = Mathf.Clamp(cx + offsets[i] + jitterX, -ProceduralBiomeTerrain.HalfWidth + 14f, ProceduralBiomeTerrain.HalfWidth - 14f);
@@ -1290,13 +1559,27 @@ namespace RidersMobile.Editor
             if (biome.mapId == MapId.PineValley)
             {
                 GameObject greenTree = AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/pine_tree_green.prefab");
-                GameObject alpineRock = AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/rock_alpine.prefab");
-                GameObject chosen = (seed % 4 == 0 && alpineRock != null) ? alpineRock : greenTree;
+                GameObject cc0Boulder = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabBoulderAlpine)
+                                     ?? AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/rock_alpine.prefab");
+                GameObject cc0Stump = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabTreeStump);
+                GameObject cc0Trunk = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabDeadTrunk);
+                GameObject cc0Fern = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabFern);
+
+                int mod = seed % 7;
+                GameObject chosen = (mod == 0 && cc0Boulder != null) ? cc0Boulder
+                                  : (mod == 2 && cc0Stump != null) ? cc0Stump
+                                  : (mod == 4 && cc0Trunk != null) ? cc0Trunk
+                                  : (mod == 6 && cc0Fern != null) ? cc0Fern
+                                  : greenTree;
                 if (chosen != null)
                 {
-                    float targetSize = chosen == alpineRock ? 5.5f * scaleVar : 10.5f * scaleVar;
-                    InstantiateScaledProp(chosen, parent, embedPos, randYaw, targetSize, isHeightBased: chosen != alpineRock);
-                    float shadowSize = chosen == alpineRock ? 5.8f * scaleVar : 6.4f * scaleVar;
+                    float targetSize = chosen == cc0Boulder ? 4.8f * scaleVar
+                                     : chosen == cc0Stump ? 1.8f * scaleVar
+                                     : chosen == cc0Trunk ? 4.5f * scaleVar
+                                     : chosen == cc0Fern ? 1.6f * scaleVar
+                                     : 10.5f * scaleVar;
+                    InstantiateScaledProp(chosen, parent, embedPos, randYaw, targetSize, isHeightBased: chosen == greenTree);
+                    float shadowSize = chosen == cc0Fern ? 1.8f * scaleVar : targetSize * 0.85f;
                     PlaceContactShadowQuad(parent, pos, normal, new Vector2(shadowSize, shadowSize), contactShadowMat);
                     return;
                 }
@@ -1308,12 +1591,15 @@ namespace RidersMobile.Editor
             }
             else if (biome.mapId == MapId.RedCanyon)
             {
-                GameObject canyonRock = AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/rock_canyon.prefab");
+                GameObject cc0CanyonRock = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabBoulderCanyon)
+                                        ?? AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/rock_canyon.prefab");
+                GameObject cc0Trunk = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabDeadTrunk);
+                GameObject canyonRock = (seed % 5 == 0 && cc0Trunk != null) ? cc0Trunk : cc0CanyonRock;
                 if (canyonRock != null)
                 {
-                    float targetSize = (seed % 2 == 0 ? 8.5f : 5.8f) * scaleVar;
+                    float targetSize = (canyonRock == cc0Trunk ? 4.2f : (seed % 2 == 0 ? 7.8f : 5.2f)) * scaleVar;
                     InstantiateScaledProp(canyonRock, parent, embedPos, randYaw, targetSize, isHeightBased: false);
-                    float shadowSize = targetSize * 1.1f;
+                    float shadowSize = targetSize * 1.05f;
                     PlaceContactShadowQuad(parent, pos, normal, new Vector2(shadowSize, shadowSize), contactShadowMat);
                     return;
                 }
@@ -1325,13 +1611,19 @@ namespace RidersMobile.Editor
             else
             {
                 GameObject snowyTree = AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/pine_tree_snowy.prefab");
-                GameObject alpineRock = AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/rock_alpine.prefab");
-                GameObject chosen = (seed % 3 == 0 && alpineRock != null) ? alpineRock : snowyTree;
+                GameObject cc0AlpineRock = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabBoulderAlpine)
+                                        ?? AssetDatabase.LoadAssetAtPath<GameObject>($"{glbPrefabs}/rock_alpine.prefab");
+                GameObject cc0Stump = AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.CC0OpenAssetsIntegrator.PrefabTreeStump);
+                GameObject chosen = (seed % 3 == 0 && cc0AlpineRock != null) ? cc0AlpineRock
+                                  : (seed % 7 == 1 && cc0Stump != null) ? cc0Stump
+                                  : snowyTree;
                 if (chosen != null)
                 {
-                    float targetSize = chosen == alpineRock ? 6.2f * scaleVar : 10.0f * scaleVar;
-                    InstantiateScaledProp(chosen, parent, embedPos, randYaw, targetSize, isHeightBased: chosen != alpineRock);
-                    float shadowSize = chosen == alpineRock ? 6.4f * scaleVar : 6.0f * scaleVar;
+                    float targetSize = chosen == cc0AlpineRock ? 5.8f * scaleVar
+                                     : chosen == cc0Stump ? 1.8f * scaleVar
+                                     : 10.0f * scaleVar;
+                    InstantiateScaledProp(chosen, parent, embedPos, randYaw, targetSize, isHeightBased: chosen == snowyTree);
+                    float shadowSize = chosen == cc0Stump ? 2.2f * scaleVar : (chosen == cc0AlpineRock ? 6.0f * scaleVar : 6.0f * scaleVar);
                     PlaceContactShadowQuad(parent, pos, normal, new Vector2(shadowSize, shadowSize), contactShadowMat);
                     return;
                 }

@@ -30,6 +30,37 @@ namespace RidersMobile.Audio
         [SerializeField] private TrickSystem trickSystem;
         [SerializeField] private CheckpointSystem checkpointSystem;
 
+        [Header("Optional CC0 1.0 Audio Clip Overrides")]
+        [SerializeField] private AudioClip overrideAlpineWindClip;
+        [SerializeField] private AudioClip overrideForestAmbienceClip;
+        [SerializeField] private AudioClip overrideBirdChirp1;
+        [SerializeField] private AudioClip overrideBirdChirp2;
+        [SerializeField] private AudioClip overrideEngineStartSfx;
+        [SerializeField] private AudioClip overrideBoostSfx;
+        [SerializeField] private AudioClip overrideTireScreechClip;
+        [SerializeField] private AudioClip overrideCrashSfx;
+        [SerializeField] private AudioClip overrideGearWhooshSfx;
+        [SerializeField] private AudioClip overrideCheckpointSfx;
+        [SerializeField] private AudioClip overrideUiClickSfx;
+
+        public void SetCC0AudioOverrides(
+            AudioClip alpineWind, AudioClip forestAmbience, AudioClip bird1, AudioClip bird2,
+            AudioClip engineStart, AudioClip boost, AudioClip tireScreech,
+            AudioClip crash, AudioClip gearWhoosh, AudioClip checkpoint, AudioClip uiClick)
+        {
+            overrideAlpineWindClip = alpineWind;
+            overrideForestAmbienceClip = forestAmbience;
+            overrideBirdChirp1 = bird1;
+            overrideBirdChirp2 = bird2;
+            overrideEngineStartSfx = engineStart;
+            overrideBoostSfx = boost;
+            overrideTireScreechClip = tireScreech;
+            overrideCrashSfx = crash;
+            overrideGearWhooshSfx = gearWhoosh;
+            overrideCheckpointSfx = checkpoint;
+            overrideUiClickSfx = uiClick;
+        }
+
         [Header("Mixing")]
         [SerializeField] private float maxSpeedForAudio = 26f;
 
@@ -38,6 +69,7 @@ namespace RidersMobile.Audio
 
         private AudioSource windSource;
         private AudioSource bikeSource;
+        private AudioSource motoSource;
         private AudioSource hoverSource;
         private AudioSource carveSource;
         private AudioSource natureSource;
@@ -45,6 +77,7 @@ namespace RidersMobile.Audio
 
         private AudioClip clipWind;
         private AudioClip clipBike;
+        private AudioClip clipMotoEngine;
         private AudioClip clipHover;
         private AudioClip clipCarveSkid;
         private AudioClip clipNatureForestCreek;
@@ -107,6 +140,7 @@ namespace RidersMobile.Audio
             SubscribeEvents();
             if (windSource != null && !windSource.isPlaying) windSource.Play();
             if (bikeSource != null && !bikeSource.isPlaying) bikeSource.Play();
+            if (motoSource != null && !motoSource.isPlaying) motoSource.Play();
             if (hoverSource != null && !hoverSource.isPlaying) hoverSource.Play();
             if (carveSource != null && !carveSource.isPlaying) carveSource.Play();
             ApplyBiomeNatureLoop(worldStreamer != null ? worldStreamer.ActiveMapId : GameSessionConfig.SelectedMap);
@@ -169,29 +203,32 @@ namespace RidersMobile.Audio
         {
             clipWind = GenerateWindLoop(3.0f);
             clipBike = GenerateBikeTireAndFreehubLoop(2.0f);
+            clipMotoEngine = GenerateMotoEngineLoop(2.0f);
             clipHover = GenerateHoverThrusterLoop(2.0f);
             clipCarveSkid = GenerateCarveSkidLoop(1.8f);
 
-            clipNatureForestCreek = GenerateForestCreekLoop(3.5f);
-            clipNatureAlpineGust = GenerateAlpineGustLoop(3.5f);
+            clipNatureForestCreek = overrideForestAmbienceClip != null ? overrideForestAmbienceClip : GenerateForestCreekLoop(3.5f);
+            clipNatureAlpineGust = overrideAlpineWindClip != null ? overrideAlpineWindClip : GenerateAlpineGustLoop(3.5f);
             clipNatureCanyonWind = GenerateCanyonWindLoop(3.5f);
-            clipBirdChirp = GenerateBirdChirpSfx(0.42f);
+            clipBirdChirp = overrideBirdChirp1 != null ? overrideBirdChirp1 : GenerateBirdChirpSfx(0.42f);
             clipHawkCall = GenerateHawkCallSfx(0.85f);
 
-            clipGearSwitch = GenerateGearSwitchWhoosh(0.32f);
+            clipGearSwitch = overrideGearWhooshSfx != null ? overrideGearWhooshSfx : GenerateGearSwitchWhoosh(0.32f);
             clipCleanLanding = GenerateCleanLandingChime(0.45f);
-            clipCheckpointDing = GenerateCheckpointDing(0.38f);
-            clipWipeout = GenerateWipeoutCrash(0.55f);
-            clipUiClick = GenerateUiClick(0.06f);
+            clipCheckpointDing = overrideCheckpointSfx != null ? overrideCheckpointSfx : GenerateCheckpointDing(0.38f);
+            clipWipeout = overrideCrashSfx != null ? overrideCrashSfx : GenerateWipeoutCrash(0.55f);
+            clipUiClick = overrideUiClickSfx != null ? overrideUiClickSfx : GenerateUiClick(0.06f);
             clipJumpHop = GenerateJumpHopSfx(0.24f);
-            clipBoostSurge = GenerateBoostSurgeSfx(0.40f);
+            clipBoostSurge = overrideBoostSfx != null ? overrideBoostSfx : GenerateBoostSurgeSfx(0.40f);
             clipSuspensionThud = GenerateSuspensionThudSfx(0.20f);
+            if (overrideTireScreechClip != null) clipCarveSkid = overrideTireScreechClip;
         }
 
         private void CreateAudioSources()
         {
             windSource = CreateChildSource("WindLoopSource", clipWind, loop: true, volume: 0.04f);
             bikeSource = CreateChildSource("BikeLoopSource", clipBike, loop: true, volume: 0f);
+            motoSource = CreateChildSource("MotoEngineSource", clipMotoEngine, loop: true, volume: 0f);
             hoverSource = CreateChildSource("HoverLoopSource", clipHover, loop: true, volume: 0f);
             carveSource = CreateChildSource("CarveSkidSource", clipCarveSkid, loop: true, volume: 0f);
             natureSource = CreateChildSource("NatureAmbienceSource", clipNatureAlpineGust, loop: true, volume: 0.14f);
@@ -235,8 +272,9 @@ namespace RidersMobile.Audio
                 nextNatureCallTime = Time.unscaledTime + Random.Range(4.2f, 9.0f);
                 if (currentBiome == MapId.PineValley && clipBirdChirp != null)
                 {
-                    sfxSource.pitch = Random.Range(0.90f, 1.18f);
-                    PlayOneShot(clipBirdChirp, Random.Range(0.14f, 0.24f));
+                    AudioClip chirp = (overrideBirdChirp2 != null && Random.value > 0.5f) ? overrideBirdChirp2 : clipBirdChirp;
+                    sfxSource.pitch = Random.Range(0.92f, 1.15f);
+                    PlayOneShot(chirp, Random.Range(0.16f, 0.28f));
                     sfxSource.pitch = 1f;
                 }
                 else if (clipHawkCall != null)
@@ -261,16 +299,20 @@ namespace RidersMobile.Audio
             {
                 if (windSource != null) windSource.volume = Mathf.Lerp(windSource.volume, 0f, dt * 10f);
                 if (bikeSource != null) bikeSource.volume = Mathf.Lerp(bikeSource.volume, 0f, dt * 10f);
+                if (motoSource != null) motoSource.volume = Mathf.Lerp(motoSource.volume, 0f, dt * 10f);
                 if (hoverSource != null) hoverSource.volume = Mathf.Lerp(hoverSource.volume, 0f, dt * 10f);
                 if (carveSource != null) carveSource.volume = Mathf.Lerp(carveSource.volume, 0f, dt * 10f);
                 if (natureSource != null) natureSource.volume = Mathf.Lerp(natureSource.volume, 0f, dt * 10f);
                 return;
             }
 
+            // Slow-mo time-warp audio pitch filter during radial wheel / crash tumble!
+            float slowMoPitch = Mathf.Lerp(0.46f, 1.0f, Mathf.Clamp01(Time.timeScale));
+
             float speed = playerRb.linearVelocity.magnitude;
             float speedT = Mathf.Clamp01(speed / Mathf.Max(maxSpeedForAudio, 1f));
 
-            GearType currentGear = gearSwitcher != null ? gearSwitcher.CurrentGear : GearType.MountainBike;
+            GearType currentGear = gearSwitcher != null ? gearSwitcher.CurrentGear : GearType.DirtMoto;
             ArcadeVehicleBase vehicle = gearSwitcher != null ? gearSwitcher.ActiveVehicle : null;
             bool isGrounded = vehicle != null && vehicle.IsGrounded;
             MobileInputManager input = MobileInputManager.Instance;
@@ -313,19 +355,32 @@ namespace RidersMobile.Audio
             if (windSource != null)
             {
                 float targetWindVol = Mathf.Lerp(0.03f, 0.44f, speedT) * (isGrounded ? 1.0f : 1.25f);
-                float targetWindPitch = Mathf.Lerp(0.75f, 1.48f, speedT) + (isGrounded ? 0f : 0.12f);
+                float targetWindPitch = (Mathf.Lerp(0.75f, 1.48f, speedT) + (isGrounded ? 0f : 0.12f)) * slowMoPitch;
                 windSource.volume = Mathf.Lerp(windSource.volume, Mathf.Clamp01(targetWindVol), dt * 6f);
                 windSource.pitch = Mathf.Lerp(windSource.pitch, targetWindPitch, dt * 6f);
             }
 
-            // Tire rolling + freehub hum
+            // Tire rolling + freehub hum (MountainBike)
             if (bikeSource != null)
             {
                 bool activeBike = currentGear == GearType.MountainBike && isGrounded && speed > 0.8f;
                 float targetBikeVol = activeBike ? Mathf.Lerp(0.08f, 0.36f, speedT) : 0f;
-                float targetBikePitch = Mathf.Lerp(0.72f, 1.45f, speedT);
+                float targetBikePitch = Mathf.Lerp(0.72f, 1.45f, speedT) * slowMoPitch;
                 bikeSource.volume = Mathf.Lerp(bikeSource.volume, targetBikeVol, dt * 10f);
                 bikeSource.pitch = Mathf.Lerp(bikeSource.pitch, targetBikePitch, dt * 8f);
+            }
+
+            // 4-Stroke Enduro Moto / ATV Engine Synth
+            if (motoSource != null)
+            {
+                bool activeMotor = currentGear == GearType.DirtMoto || currentGear == GearType.TrailATV;
+                float throttleLoad = (input != null && input.MoveInput.y > 0.1f) ? input.MoveInput.y : 0f;
+                if (isBoosting) throttleLoad = 1.2f;
+                float baseVol = currentGear == GearType.TrailATV ? 0.24f : 0.28f;
+                float targetMotoVol = activeMotor ? Mathf.Clamp01(baseVol + speedT * 0.18f + throttleLoad * 0.14f) : 0f;
+                float rpmPitch = Mathf.Lerp(currentGear == GearType.TrailATV ? 0.66f : 0.78f, 2.08f, Mathf.Clamp01(speedT * 0.78f + throttleLoad * 0.26f));
+                motoSource.volume = Mathf.Lerp(motoSource.volume, targetMotoVol, dt * 10f);
+                motoSource.pitch = Mathf.Lerp(motoSource.pitch, rpmPitch * slowMoPitch, dt * 9f);
             }
 
             // Tire carving / brake skid granular crunch loop
@@ -335,7 +390,7 @@ namespace RidersMobile.Audio
                     ? Mathf.Clamp01((isBraking ? 0.9f : 0f) + Mathf.Max(0f, steerAbs - 0.32f) * 1.1f) * speedT
                     : 0f;
                 carveSource.volume = Mathf.Lerp(carveSource.volume, carveAmount * 0.48f, dt * 12f);
-                carveSource.pitch = Mathf.Lerp(0.82f, 1.28f, speedT);
+                carveSource.pitch = Mathf.Lerp(0.82f, 1.28f, speedT) * slowMoPitch;
             }
 
             // Hoverboard dual-sine thruster synth
@@ -343,7 +398,7 @@ namespace RidersMobile.Audio
             {
                 bool activeHover = currentGear == GearType.Hoverboard;
                 float targetHoverVol = activeHover ? (isBoosting ? 0.42f : Mathf.Lerp(0.14f, 0.30f, speedT)) : 0f;
-                float targetHoverPitch = Mathf.Lerp(0.85f, 1.38f, speedT) + (isBoosting ? 0.28f : 0f);
+                float targetHoverPitch = (Mathf.Lerp(0.85f, 1.38f, speedT) + (isBoosting ? 0.28f : 0f)) * slowMoPitch;
                 hoverSource.volume = Mathf.Lerp(hoverSource.volume, targetHoverVol, dt * 10f);
                 hoverSource.pitch = Mathf.Lerp(hoverSource.pitch, targetHoverPitch, dt * 9f);
             }
@@ -353,6 +408,10 @@ namespace RidersMobile.Audio
         {
             if (Time.unscaledTime - startRealtime < 0.35f) return;
             PlayOneShot(clipGearSwitch, 0.72f);
+            if ((gear == GearType.DirtMoto || gear == GearType.TrailATV) && overrideEngineStartSfx != null)
+            {
+                PlayOneShot(overrideEngineStartSfx, 0.55f);
+            }
         }
 
         private void HandleTrickLanded(int flips, int spins, float airTime, float boostBonus) => PlayOneShot(clipCleanLanding, 0.75f);
@@ -686,6 +745,26 @@ namespace RidersMobile.Audio
                 data[i] = Mathf.Sin(2f * Mathf.PI * 1280f * t) * Mathf.Exp(-t * 68f) * 0.45f;
             }
             return CreateClip("Proc_UiClick", data);
+        }
+
+        private static AudioClip GenerateMotoEngineLoop(float durationSeconds)
+        {
+            int samples = Mathf.RoundToInt(SampleRate * durationSeconds);
+            float[] data = new float[samples];
+            System.Random rng = new System.Random(712);
+            float phase = 0f, lp = 0f;
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)SampleRate;
+                phase += 2f * Mathf.PI * 36f / SampleRate; // Idle 4-stroke thump (~2160 RPM fundamental/2)
+                float pulse = Mathf.Pow(0.5f + 0.5f * Mathf.Sin(phase), 3.0f);
+                float exhaustBark = Mathf.Sin(phase * 2.0f) * 0.28f + Mathf.Sin(phase * 3.0f) * 0.16f + pulse * 0.48f;
+                float grit = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp += 0.22f * (grit - lp);
+                data[i] = Mathf.Clamp((exhaustBark * 0.65f + lp * 0.45f * pulse) * (0.88f + 0.12f * Mathf.Sin(t * 2f * Mathf.PI * 1.5f)), -0.95f, 0.95f);
+            }
+            ApplyLoopCrossfade(data, SampleRate / 12);
+            return CreateClip("Proc_MotoEngine", data);
         }
 
         private static void ApplyLoopCrossfade(float[] data, int fadeSamples)

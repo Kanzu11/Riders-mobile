@@ -14,6 +14,8 @@ namespace RidersMobile.UI
         [SerializeField] private Transform hoverboardFocusPoint;
         [SerializeField] private GameObject bikeShowcaseRig;
         [SerializeField] private GameObject hoverShowcaseRig;
+        [SerializeField] private GameObject motoShowcaseRig;
+        [SerializeField] private GameObject atvShowcaseRig;
         [SerializeField] private Light keyLight;
         [SerializeField] private Renderer podiumAccentRenderer;
 
@@ -90,22 +92,41 @@ namespace RidersMobile.UI
             }
         }
 
-        public void SetShowcaseRigs(GameObject bikeRig, GameObject hoverRig)
+        public void SetShowcaseRigs(GameObject bikeRig, GameObject hoverRig, GameObject motoRig = null, GameObject atvRig = null)
         {
             bikeShowcaseRig = bikeRig;
             hoverShowcaseRig = hoverRig;
+            motoShowcaseRig = motoRig;
+            atvShowcaseRig = atvRig;
         }
 
         public void SetFocusedGear(GearType gear)
         {
             focusedGear = gear;
-            targetFov = gear == GearType.MountainBike ? bikeFov : hoverboardFov;
-            targetPodiumColor = gear == GearType.MountainBike
-                ? new Color(1.00f, 0.45f, 0.10f, 1f)
-                : new Color(0.10f, 0.88f, 1.00f, 1f);
+            switch (gear)
+            {
+                case GearType.Hoverboard:
+                    targetFov = hoverboardFov;
+                    targetPodiumColor = new Color(0.10f, 0.88f, 1.00f, 1f);
+                    break;
+                case GearType.DirtMoto:
+                    targetFov = 38f;
+                    targetPodiumColor = new Color(1.00f, 0.28f, 0.18f, 1f);
+                    break;
+                case GearType.TrailATV:
+                    targetFov = 42f;
+                    targetPodiumColor = new Color(1.00f, 0.68f, 0.14f, 1f);
+                    break;
+                default:
+                    targetFov = bikeFov;
+                    targetPodiumColor = new Color(0.68f, 0.34f, 1.00f, 1f);
+                    break;
+            }
 
             if (bikeShowcaseRig != null) bikeShowcaseRig.SetActive(gear == GearType.MountainBike);
             if (hoverShowcaseRig != null) hoverShowcaseRig.SetActive(gear == GearType.Hoverboard);
+            if (motoShowcaseRig != null) motoShowcaseRig.SetActive(gear == GearType.DirtMoto);
+            if (atvShowcaseRig != null) atvShowcaseRig.SetActive(gear == GearType.TrailATV);
         }
 
         public void ApplyMapThemePreview(MapId mapId)
@@ -157,7 +178,7 @@ namespace RidersMobile.UI
 
         private Transform GetCurrentFocusTransform()
         {
-            return focusedGear == GearType.MountainBike ? bikeFocusPoint : hoverboardFocusPoint;
+            return focusedGear == GearType.Hoverboard ? hoverboardFocusPoint : bikeFocusPoint;
         }
 
         private void LateUpdate()

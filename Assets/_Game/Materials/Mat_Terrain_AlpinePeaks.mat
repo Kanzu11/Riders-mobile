@@ -24,35 +24,35 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _CliffMap:
-        m_Texture: {fileID: 2800000, guid: 232a9e7f9d0ea984ba23991f210c4d73, type: 3}
+        m_Texture: {fileID: 2800000, guid: fa07805d4ee25164cbd6b3e8e7d0535e, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _CliffNormal:
-        m_Texture: {fileID: 2800000, guid: 3c319776b8cc03b4aa9c38f2ae3cdef5, type: 3}
+        m_Texture: {fileID: 2800000, guid: e02204c61f8472147bbd21816f1422d3, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _PrimaryMap:
-        m_Texture: {fileID: 2800000, guid: be55627500346834eb62b089cd81da65, type: 3}
+        m_Texture: {fileID: 2800000, guid: 312e886a9182ab549ab56faed6a8e9e1, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _PrimaryNormal:
-        m_Texture: {fileID: 2800000, guid: ad22edb475c4de344a6179a171789f6c, type: 3}
+        m_Texture: {fileID: 2800000, guid: 2c4e0c37ec1efed4d8086739172f2ac0, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _TrailMap:
-        m_Texture: {fileID: 2800000, guid: 6d03c9842336fce4c9d4b9610ffa164f, type: 3}
+        m_Texture: {fileID: 2800000, guid: d30c7eb53751fb64990f19c6d7db55d8, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _TrailNormal:
-        m_Texture: {fileID: 2800000, guid: e1549aa2ea40c8a469523fc6c1d5ec9d, type: 3}
+        m_Texture: {fileID: 2800000, guid: 9c321194381fff34e96269ca31f5ee37, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _CliffScale: 0.048
+    - _CliffScale: 0.055
     - _CliffSlopeSharpness: 5.5
     - _CliffSlopeThreshold: 0.24
-    - _NormalStrength: 1.05
+    - _NormalStrength: 1.25
     - _ReflectionStrength: 1.15
     - _SSSDistortion: 0.42
     - _SSSPower: 3.2
@@ -60,9 +60,9 @@ Material:
     - _UvScale: 0.085
     - _VertexAOStrength: 0.85
     m_Colors:
-    - _CliffTint: {r: 0.62, g: 0.68, b: 0.78, a: 1}
-    - _PrimaryTint: {r: 0.95, g: 0.98, b: 1, a: 1}
+    - _CliffTint: {r: 0.86, g: 0.9, b: 0.96, a: 1}
+    - _PrimaryTint: {r: 1, g: 1, b: 1, a: 1}
     - _SSSColor: {r: 0.72, g: 0.91, b: 1, a: 1}
-    - _TrailTint: {r: 0.84, g: 0.94, b: 1, a: 1}
+    - _TrailTint: {r: 0.92, g: 0.95, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

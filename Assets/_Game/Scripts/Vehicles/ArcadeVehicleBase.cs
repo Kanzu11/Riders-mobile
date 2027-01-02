@@ -29,7 +29,20 @@ namespace RidersMobile.Vehicles
         public float GroundedRatio { get; protected set; }
         public float CurrentSpeed => Rb != null ? Rb.linearVelocity.magnitude : 0f;
         public float ForwardSpeed => Rb != null ? Vector3.Dot(Rb.linearVelocity, transform.forward) : 0f;
+        public float SuspensionPitchDeg { get; protected set; }
+        public float SuspensionOffsetY { get; protected set; }
         public abstract float LateralLandingToleranceDeg { get; }
+
+        protected float GetBiomeGripMultiplier()
+        {
+            if (RidersMobile.World.WorldStreamer.Instance == null) return 1f;
+            switch (RidersMobile.World.WorldStreamer.Instance.ActiveMapId)
+            {
+                case RidersMobile.Player.MapId.AlpinePeaks: return 0.86f; // Drifty packed snow & ice
+                case RidersMobile.Player.MapId.PineValley: return 1.12f;  // Tacky forest loam
+                default: return 1.00f;
+            }
+        }
         public bool CanJumpNow => !IsJumpSuppressed && (IsGrounded || (Time.time - lastGroundedTime) <= coyoteTime);
         protected bool IsJumpSuppressed => Time.time < jumpSuppressUntil;
 

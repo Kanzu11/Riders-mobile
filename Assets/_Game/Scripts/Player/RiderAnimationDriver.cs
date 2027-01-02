@@ -154,6 +154,25 @@ namespace RidersMobile.Player
             if (riderRoot == null && riderAnimator != null) riderRoot = riderAnimator.transform;
             if (bikeVisualRoot == null) bikeVisualRoot = FindDeep(transform, "BikeVisual") ?? FindDeep(transform, "mountain_bike");
             if (hoverboardVisualRoot == null) hoverboardVisualRoot = FindDeep(transform, "HoverboardVisual") ?? FindDeep(transform, "hoverboard");
+            if (motoVisualRoot == null) motoVisualRoot = FindDeep(transform, "MotoVisual") ?? FindDeep(transform, "DirtMoto_Model");
+            if (atvVisualRoot == null) atvVisualRoot = FindDeep(transform, "AtvVisual") ?? FindDeep(transform, "TrailATV_Model");
+
+            if (motoVisualRoot != null)
+            {
+                motoSteering = FindDeep(motoVisualRoot, "Steering");
+                motoGripL = FindDeep(motoVisualRoot, "GripL");
+                motoGripR = FindDeep(motoVisualRoot, "GripR");
+                motoPegL = FindDeep(motoVisualRoot, "FootPegL");
+                motoPegR = FindDeep(motoVisualRoot, "FootPegR");
+            }
+            if (atvVisualRoot != null)
+            {
+                atvSteering = FindDeep(atvVisualRoot, "Steering");
+                atvGripL = FindDeep(atvVisualRoot, "GripL");
+                atvGripR = FindDeep(atvVisualRoot, "GripR");
+                atvPegL = FindDeep(atvVisualRoot, "FootPegL");
+                atvPegR = FindDeep(atvVisualRoot, "FootPegR");
+            }
 
             if (bikeVisualRoot != null)
             {
@@ -205,14 +224,20 @@ namespace RidersMobile.Player
         private void HandleGearSwitched(GearType gear)
         {
             if (showroomDemoMode) return;
-            if (gear == GearType.Hoverboard)
+            if (gear == GearType.MountainBike)
+            {
+                PlayClip("RidePose", 0.12f);
+                switchClipUntil = -999f;
+            }
+            else if (gear == GearType.Hoverboard)
             {
                 PlayClip("SwitchToHoverboard", 0.08f);
                 switchClipUntil = Time.time + 0.9f;
             }
             else
             {
-                PlayClip("RidePose", 0.12f);
+                // DirtMoto & TrailATV use athletic attack stance
+                PlayClip("RidePose", 0.10f);
                 switchClipUntil = -999f;
             }
         }
@@ -346,20 +371,58 @@ namespace RidersMobile.Player
             }
         }
 
+        [Header("Extra Vehicle Roots")]
+        [SerializeField] private Transform motoVisualRoot;
+        [SerializeField] private Transform atvVisualRoot;
+
+        // Extra vehicle bones (DirtMoto / TrailATV)
+        private Transform motoSteering, motoGripL, motoGripR, motoPegL, motoPegR;
+        private Transform atvSteering, atvGripL, atvGripR, atvPegL, atvPegR;
+
+        // Procedural spring-damper rider body suspension
+        private float spineSpringPos;
+        private float spineSpringVel;
+        private float lastVertVel;
+
+        public void SetExtraVehicleRoots(Transform motoTf, Transform atvTf)
+        {
+            motoVisualRoot = motoTf;
+            atvVisualRoot = atvTf;
+            AutoFindReferences();
+        }
+
         private void LateUpdate()
         {
-            bool isBike = showroomDemoMode
-                ? (demoGear == GearType.MountainBike)
-                : (gearSwitcher != null && gearSwitcher.CurrentGear == GearType.MountainBike);
+            GearType activeGear = showroomDemoMode
+                ? demoGear
+                : (gearSwitcher != null ? gearSwitcher.CurrentGear : GearType.MountainBike);
 
-            if (isBike && bikeVisualRoot != null && bindPoseCached && crankBone != null)
+            // Spring-damper spine/hips compression for alive landing absorption
+            float vertVel = (!showroomDemoMode && activeVehicle != null && activeVehicle.Rb != null)
+                ? activeVehicle.Rb.linearVelocity.y : 0f;
+            float accelY = Mathf.Clamp((vertVel - lastVertVel) / Mathf.Max(0.01f, Time.deltaTime), -40f, 40f);
+            lastVertVel = vertVel;
+            float springForce = -spineSpringPos * 120f - spineSpringVel * 14f - accelY * 0.025f;
+            spineSpringVel += springForce * Time.deltaTime;
+            spineSpringPos = Mathf.Clamp(spineSpringPos + spineSpringVel * Time.deltaTime, -0.10f, 0.06f);
+
+            if (activeGear == GearType.MountainBike && bikeVisualRoot != null && bindPoseCached && crankBone != null)
             {
                 ApplyBikeCyclingAndHandlebarIK();
             }
+            else if (activeGear == GearType.DirtMoto && motoVisualRoot != null && bindPoseCached)
+            {
+                ApplyMotorVehicleIK(motoVisualRoot, motoSteering, motoPegL, motoPegR, motoGripL, motoGripR, hipY: 0.90f, hipZ: -0.22f);
+            }
+            else if (activeGear == GearType.TrailATV && atvVisualRoot != null && bindPoseCached)
+            {
+                ApplyMotorVehicleIK(atvVisualRoot, atvSteering, atvPegL, atvPegR, atvGripL, atvGripR, hipY: 0.92f, hipZ: -0.24f);
+            }
 
+            bool isBoard = activeGear == GearType.Hoverboard;
             if (skillBlend > 0.01f && !showroomDemoMode)
             {
-                if (isBike)
+                if (!isBoard)
                 {
                     RotateBone(leftUpperArm, Vector3.forward, supermanArmSpreadDeg * skillBlend);
                     RotateBone(rightUpperArm, Vector3.forward, -supermanArmSpreadDeg * skillBlend);
@@ -371,9 +434,42 @@ namespace RidersMobile.Player
                 }
             }
 
-            if (chestBone != null && Mathf.Abs(currentLean) > 0.1f)
+            if (chestBone != null && (Mathf.Abs(currentLean) > 0.1f || Mathf.Abs(spineSpringPos) > 0.002f))
             {
                 RotateBone(chestBone, Vector3.up, -currentLean * 0.30f);
+                RotateBone(chestBone, Vector3.right, -spineSpringPos * 140f);
+            }
+        }
+
+        private void ApplyMotorVehicleIK(
+            Transform vehRoot, Transform steer, Transform pegL, Transform pegR,
+            Transform gripL, Transform gripR, float hipY, float hipZ)
+        {
+            Vector3 vFwd = vehRoot.forward;
+            Vector3 vUp = vehRoot.up;
+            Vector3 vRight = vehRoot.right;
+
+            if (hipsBone != null)
+            {
+                hipsBone.localPosition = new Vector3(0f, hipY + spineSpringPos, hipZ);
+            }
+
+            if (pegL != null)
+                SolveZeroTwistLimbIK(leftUpperLeg, leftLowerLeg, leftFoot, lULBind, lLLBind, lFootBind, pegL.position, (vFwd + vUp * 0.45f + vRight * 0.12f).normalized);
+            if (pegR != null)
+                SolveZeroTwistLimbIK(rightUpperLeg, rightLowerLeg, rightFoot, rULBind, rLLBind, rFootBind, pegR.position, (vFwd + vUp * 0.45f - vRight * 0.12f).normalized);
+
+            AlignFootToPedal(leftFoot, leftToe, vFwd, vRight, 2f);
+            AlignFootToPedal(rightFoot, rightToe, vFwd, vRight, 2f);
+
+            if (steer != null && skillBlend < 0.1f)
+            {
+                Vector3 lGrip = gripL != null ? gripL.position : steer.TransformPoint(new Vector3(0.34f, 0.14f, -0.06f));
+                Vector3 rGrip = gripR != null ? gripR.position : steer.TransformPoint(new Vector3(-0.34f, 0.14f, -0.06f));
+                if (leftUpperArm != null && leftLowerArm != null && leftHand != null)
+                    SolveZeroTwistLimbIK(leftUpperArm, leftLowerArm, leftHand, lUABind, lLABind, leftHand.localRotation, lGrip, (-vFwd * 0.55f + vRight * 0.75f - vUp * 0.30f).normalized);
+                if (rightUpperArm != null && rightLowerArm != null && rightHand != null)
+                    SolveZeroTwistLimbIK(rightUpperArm, rightLowerArm, rightHand, rUABind, rLABind, rightHand.localRotation, rGrip, (-vFwd * 0.55f - vRight * 0.75f - vUp * 0.30f).normalized);
             }
         }
 

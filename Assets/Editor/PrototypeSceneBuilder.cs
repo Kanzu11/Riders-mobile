@@ -157,8 +157,29 @@ namespace RidersMobile.Editor
         {
             PlayerSettings.companyName = "KanzuStudios";
             PlayerSettings.productName = "Riders Mobile";
-            PlayerSettings.bundleVersion = "0.7.0";
-            PlayerSettings.Android.bundleVersionCode = 8;
+            PlayerSettings.bundleVersion = "0.8.0";
+            PlayerSettings.Android.bundleVersionCode = 9;
+
+            // Upgrade skinning to 4 bones & Force Anisotropic filtering across all quality tiers
+            QualitySettings.skinWeights = SkinWeights.FourBones;
+            UnityEngine.Object[] qsAssets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/QualitySettings.asset");
+            if (qsAssets != null && qsAssets.Length > 0)
+            {
+                SerializedObject qsSO = new SerializedObject(qsAssets[0]);
+                SerializedProperty levels = qsSO.FindProperty("m_QualitySettings");
+                if (levels != null && levels.isArray)
+                {
+                    for (int i = 0; i < levels.arraySize; i++)
+                    {
+                        SerializedProperty lvl = levels.GetArrayElementAtIndex(i);
+                        SerializedProperty sw = lvl.FindPropertyRelative("skinWeights");
+                        if (sw != null) sw.intValue = 4;
+                        SerializedProperty aniso = lvl.FindPropertyRelative("anisotropicTextures");
+                        if (aniso != null) aniso.intValue = 2; // ForceEnable
+                    }
+                    qsSO.ApplyModifiedPropertiesWithoutUndo();
+                }
+            }
 
             // Landscape auto-rotation (both left & right landscape, never portrait)
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;

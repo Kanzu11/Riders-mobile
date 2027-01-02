@@ -164,9 +164,20 @@ namespace RidersMobile.UI
         private void HandleGearSwitched(GearType gear)
         {
             RefreshGearLabel(gear);
-            string label = gear == GearType.MountainBike ? "GEAR SWITCH: MOUNTAIN BIKE" : "GEAR SWITCH: HOVERBOARD";
-            Color color = gear == GearType.MountainBike ? bikeColor : hoverboardColor;
+            string label = $"VEHICLE: {GameSessionConfig.GetGearDisplayName(gear)}";
+            Color color = GetGearColor(gear);
             ShowBanner(label, color, 1.0f);
+        }
+
+        private Color GetGearColor(GearType gear)
+        {
+            switch (gear)
+            {
+                case GearType.Hoverboard: return hoverboardColor;
+                case GearType.DirtMoto: return new Color(1.00f, 0.28f, 0.22f, 1f);
+                case GearType.TrailATV: return new Color(1.00f, 0.72f, 0.16f, 1f);
+                default: return bikeColor;
+            }
         }
 
         private void HandleTrickLanded(int flips, int spins, float airTime, float boostBonus)
@@ -194,9 +205,8 @@ namespace RidersMobile.UI
                 return;
             }
 
-            bool isBike = gear == GearType.MountainBike;
-            gearText.text = isBike ? "GEAR: MOUNTAIN BIKE" : "GEAR: HOVERBOARD";
-            gearText.color = isBike ? bikeColor : hoverboardColor;
+            gearText.text = $"VEHICLE: {GameSessionConfig.GetGearDisplayName(gear)}";
+            gearText.color = GetGearColor(gear);
         }
 
         private void ShowBanner(string message, Color color, float duration)

@@ -173,6 +173,20 @@ Shader "RidersMobile/URP_BiomeTerrainPBR"
                 half4 cliffZ = SAMPLE_TEXTURE2D(_CliffMap, sampler_CliffMap, uvCliffZ);
                 half4 cliffSample = cliffX * triW.x + cliffY * triW.y + cliffZ * triW.z;
 
+                // Height-Map Crevice Splat Blending so snow/dirt settles naturally into rock cracks
+                half hPrimary = dot(primarySample.rgb, half3(0.33h, 0.34h, 0.33h)) + (1.0h - primarySample.a) * 0.25h;
+                half hCliff = dot(cliffSample.rgb, half3(0.33h, 0.34h, 0.33h)) + 0.12h;
+                half hTrail = dot(trailSample.rgb, half3(0.33h, 0.34h, 0.33h));
+                half depth = 0.22h;
+                half ma = max(hPrimary + wPrimary, max(hCliff + wCliff, hTrail + wTrail)) - depth;
+                half bwPrimary = max(hPrimary + wPrimary - ma, 0.0h);
+                half bwCliff = max(hCliff + wCliff - ma, 0.0h);
+                half bwTrail = max(hTrail + wTrail - ma, 0.0h);
+                half bwSum = max(0.0001h, bwPrimary + bwCliff + bwTrail);
+                wPrimary = bwPrimary / bwSum;
+                wCliff = bwCliff / bwSum;
+                wTrail = bwTrail / bwSum;
+
                 half3 albedo = primarySample.rgb * _PrimaryTint.rgb * wPrimary
                              + cliffSample.rgb * _CliffTint.rgb * wCliff
                              + trailSample.rgb * _TrailTint.rgb * wTrail;
@@ -181,9 +195,17 @@ Shader "RidersMobile/URP_BiomeTerrainPBR"
                                          + cliffSample.a * wCliff
                                          + trailSample.a * wTrail);
 
+                // Close-up micro-detail grain & subtle snow/ice crystal sparkle within 0-16m of camera
+                float camDist = distance(posWS, _WorldSpaceCameraPos);
+                half microFade = saturate(1.0h - (half)(camDist / 18.0));
+                float2 uvMicro = posWS.xz * 1.15;
+                half3 nMicroTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_PrimaryNormal, sampler_PrimaryNormal, uvMicro), _NormalStrength * 0.55h);
+                half microGrain = frac(sin(dot(floor(posWS.xz * 9.5), float2(12.9898, 78.233))) * 43758.5453);
+                half sparkle = step(0.965h, microGrain) * microFade * wPrimary * smoothstep(0.45h, 0.85h, smoothness) * 0.45h;
+
                 half3 nPrimaryTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_PrimaryNormal, sampler_PrimaryNormal, uvXZ), _NormalStrength);
                 half3 nTrailTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_TrailNormal, sampler_TrailNormal, uvXZ), _NormalStrength);
-                half3 nGroundTS = nPrimaryTS * wPrimary + nTrailTS * wTrail;
+                half3 nGroundTS = nPrimaryTS * wPrimary + nTrailTS * wTrail + nMicroTS * (microFade * 0.65h);
                 half3 nGroundWS = half3(geomN.x + nGroundTS.x, geomN.y, geomN.z + nGroundTS.y);
 
                 half3 nCliffXTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_CliffNormal, sampler_CliffNormal, uvCliffX), _NormalStrength);
@@ -234,7 +256,12 @@ Shader "RidersMobile/URP_BiomeTerrainPBR"
                 half sssMask = saturate(wPrimary + 0.35h * wCliff) * lerp(0.35h, 1.0h, mainLight.shadowAttenuation);
                 half3 sssContrib = _SSSColor.rgb * mainLight.color * (sssDot * sssMask);
 
-                half3 finalColor = directLit + indirectDiffuse + indirectSpecular + sssContrib;
+                // Subtle snow/ice crystal glint + Rayleigh aerial perspective for vast mountain depth
+                half3 finalColor = directLit + indirectDiffuse + indirectSpecular + sssContrib + mainLight.color * sparkle;
+                half aerialT = saturate((half)((camDist - 140.0) / 580.0));
+                half sunGlow = pow(saturate(dot(-viewDirWS, lightDirWS)), 6.0h);
+                half3 aerialTint = lerp(unity_FogColor.rgb, mainLight.color * 1.12h, sunGlow * 0.35h);
+                finalColor = lerp(finalColor, aerialTint, aerialT * 0.42h);
                 finalColor = MixFog(finalColor, input.fogFactor);
                 return half4(finalColor, 1.0h);
             }

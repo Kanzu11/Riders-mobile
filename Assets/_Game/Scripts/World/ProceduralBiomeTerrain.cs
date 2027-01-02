@@ -241,6 +241,14 @@ namespace RidersMobile.World
 
             float trailClearMask = SmoothStep(16f, 44f, dNearestTrail);
 
+            // Keep the Hero Run region (|x| <= 230, z in [-18, 720]) exact for all 8 Time-Trial checkpoints & jumps,
+            // then blend smoothly outward in ALL 4 directions into an infinite 360° mountain range!
+            float outerBlendX = SmoothStep(220f, 295f, Mathf.Abs(worldX));
+            float outerBlendZ = Mathf.Max(
+                1f - SmoothStep(-18f, 22f, worldZ),
+                SmoothStep(710f, 780f, worldZ));
+            float outerBlend = Mathf.Max(outerBlendX, outerBlendZ);
+
             // Smooth, sweeping multi-octave rolling terrain (ZERO jagged spikes!)
             float fbm = FbmPerlin(worldX * p.noiseFreq + p.seedX, worldZ * p.noiseFreq + p.seedZ, 4);
             float roundedRidge = SmoothRidged(worldX * p.noiseFreq * 0.9f + p.seedX + 51.2f, worldZ * p.noiseFreq * 0.9f + p.seedZ + 17.6f, 3);
@@ -254,22 +262,30 @@ namespace RidersMobile.World
                 macroHills = Mathf.Lerp(macroHills, terraced, 0.35f);
             }
 
-            // Gentle outer bowl containment only near the far +/-250m..300m edges
-            float edgeRise = Mathf.Pow(SmoothStep(210f, HalfWidth, Mathf.Abs(worldX)), 1.6f) * 26f;
-
             // Keep summit spawn & cliff lips smooth across a wide 38m takeoff zone
             float smoothZone = Mathf.Max(
                 SmoothWindow(worldZ, -20f, -18f, 12f, 34f),
                 Mathf.Max(
                     SmoothWindow(worldZ, Cliff1LipZ - 26f, Cliff1LipZ - 10f, Cliff1LandZ, Cliff1LandZ + 16f),
                     SmoothWindow(worldZ, Cliff2LipZ - 26f, Cliff2LipZ - 10f, Cliff2LandZ, Cliff2LandZ + 16f)));
-            float openHeight = macroHills * Mathf.Lerp(0.18f, 1.0f, trailClearMask) * (1f - 0.72f * smoothZone * (1f - SmoothStep(18f, 45f, dCenter)));
+            float heroHeight = macroHills * Mathf.Lerp(0.18f, 1.0f, trailClearMask) * (1f - 0.72f * smoothZone * (1f - SmoothStep(18f, 45f, dCenter)));
 
             // Mold smooth curved visual ski-jump takeoff mounds directly into the terrain mesh at Cliff 1 & Cliff 2!
             float lipBump1 = Mathf.Exp(-Mathf.Pow((worldZ - (Cliff1LipZ - 1.5f)) / 10f, 2f)) * (1f - SmoothStep(14f, 30f, Mathf.Abs(worldX))) * 1.45f;
             float lipBump2 = Mathf.Exp(-Mathf.Pow((worldZ - (Cliff2LipZ - 1.5f)) / 11f, 2f)) * (1f - SmoothStep(16f, 34f, Mathf.Abs(worldX))) * 1.75f;
 
-            return baseY + openHeight + edgeRise + lipBump1 + lipBump2;
+            float heroY = baseY + heroHeight + lipBump1 + lipBump2;
+            if (outerBlend <= 0.0001f)
+            {
+                return heroY;
+            }
+
+            // True 360° Omnidirectional Mountain Range beyond hero zone (gentle rideable slopes in all directions!)
+            float omniMacro = (FbmPerlin(worldX * 0.0018f + p.seedX * 0.5f, worldZ * 0.0018f + p.seedZ * 0.5f, 3) - 0.45f) * 86f;
+            float omniRidge = SmoothRidged(worldX * 0.0029f + p.seedZ, worldZ * 0.0029f + p.seedX, 3) * 34f;
+            float omniValleys = Mathf.Sin(worldX * 0.0052f + p.seedX) * Mathf.Cos(worldZ * 0.0046f + p.seedZ) * 18f;
+            float omniHeight = baseY + omniMacro + omniRidge + omniValleys + macroHills * 0.72f;
+            return Mathf.Lerp(heroY, omniHeight, outerBlend);
         }
 
         public static void EvaluatePoint(MapId biome, float worldX, float worldZ, out Vector3 position, out Vector3 normal)

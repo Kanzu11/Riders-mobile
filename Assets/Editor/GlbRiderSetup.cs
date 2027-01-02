@@ -88,16 +88,19 @@ namespace RidersMobile.EditorTools
 
         private static Material BuildHeroMaterialFromGlb(string glbPath, string prefix, string matOutPath)
         {
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            bool isRider = prefix.ToLowerInvariant().Contains("rider");
+            Shader targetShader = isRider
+                ? (Shader.Find("RidersMobile/URP_HeroClothWind") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
+                : (Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(matOutPath);
             if (mat == null)
             {
-                mat = new Material(urpLit) { name = Path.GetFileNameWithoutExtension(matOutPath) };
+                mat = new Material(targetShader) { name = Path.GetFileNameWithoutExtension(matOutPath) };
                 AssetDatabase.CreateAsset(mat, matOutPath);
             }
-            else if (mat.shader != urpLit)
+            else if (mat.shader != targetShader)
             {
-                mat.shader = urpLit;
+                mat.shader = targetShader;
             }
 
             if (!File.Exists(glbPath)) return mat;
@@ -160,7 +163,7 @@ namespace RidersMobile.EditorTools
 
                 if (!string.IsNullOrEmpty(albedoPath))
                 {
-                    ConfigureTexture(albedoPath, isNormal: false, sRGB: true, alphaTransparency: false, maxSize: 1024);
+                    ConfigureTexture(albedoPath, isNormal: false, sRGB: true, alphaTransparency: false, maxSize: 2048);
                     Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(albedoPath);
                     if (tex != null && mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
                     if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
@@ -168,28 +171,34 @@ namespace RidersMobile.EditorTools
 
                 if (!string.IsNullOrEmpty(normalPath))
                 {
-                    ConfigureTexture(normalPath, isNormal: true, sRGB: false, alphaTransparency: false, maxSize: 1024);
+                    ConfigureTexture(normalPath, isNormal: true, sRGB: false, alphaTransparency: false, maxSize: 2048);
                     Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
                     if (tex != null && mat.HasProperty("_BumpMap"))
                     {
                         mat.SetTexture("_BumpMap", tex);
-                        mat.SetFloat("_BumpScale", 1.15f);
+                        mat.SetFloat("_BumpScale", 1.25f);
                         mat.EnableKeyword("_NORMALMAP");
                     }
                 }
 
                 if (!string.IsNullOrEmpty(metallicSmoothPath))
                 {
-                    ConfigureTexture(metallicSmoothPath, isNormal: false, sRGB: false, alphaTransparency: false, maxSize: 1024);
+                    ConfigureTexture(metallicSmoothPath, isNormal: false, sRGB: false, alphaTransparency: false, maxSize: 2048);
                     Texture2D tex = AssetDatabase.LoadAssetAtPath<Texture2D>(metallicSmoothPath);
                     if (tex != null && mat.HasProperty("_MetallicGlossMap"))
                     {
                         mat.SetTexture("_MetallicGlossMap", tex);
                         mat.SetFloat("_Metallic", 1.0f);
-                        mat.SetFloat("_Smoothness", 1.0f);
+                        mat.SetFloat("_Smoothness", isRider ? 0.92f : 1.08f);
                         mat.SetFloat("_SmoothnessTextureChannel", 0f);
                         mat.EnableKeyword("_METALLICSPECGLOSSMAP");
                     }
+                }
+
+                if (!isRider && mat.HasProperty("_ClearCoatMask"))
+                {
+                    mat.SetFloat("_ClearCoatMask", 0.35f);
+                    mat.SetFloat("_ClearCoatSmoothness", 0.85f);
                 }
 
                 if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 0f); // Double-sided safety for sculpted folds/spokes
@@ -422,7 +431,9 @@ namespace RidersMobile.EditorTools
                 "RidersMobile/URP_FoliageSSS",
                 "RidersMobile/URP_RadialSpeedBlur",
                 "RidersMobile/URP_PlanarReflectiveSurface",
-                "RidersMobile/URP_VolumetricLightBeam"
+                "RidersMobile/URP_VolumetricLightBeam",
+                "RidersMobile/URP_HeroClothWind",
+                "RidersMobile/URP_InstancedGrassWind"
             };
 
             UnityEngine.Object[] gfxAssets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");

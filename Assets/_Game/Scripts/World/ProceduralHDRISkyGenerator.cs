@@ -58,54 +58,54 @@ namespace RidersMobile.World
                     {
                         mapId = MapId.RedCanyon,
                         fileName = "RedCanyon",
-                        sunEulerAngles = new Vector3(23f, -46f, 0f),
-                        sunColor = new Color(1.00f, 0.78f, 0.50f),
-                        sunIntensity = 1.55f,
-                        zenithColor = new Color(0.11f, 0.24f, 0.50f),
-                        horizonColor = new Color(0.96f, 0.52f, 0.28f),
+                        sunEulerAngles = new Vector3(19f, -48f, 0f),
+                        sunColor = new Color(1.00f, 0.76f, 0.46f),
+                        sunIntensity = 1.75f,
+                        zenithColor = new Color(0.09f, 0.22f, 0.48f),
+                        horizonColor = new Color(0.98f, 0.50f, 0.26f),
                         groundBounceColor = new Color(0.46f, 0.20f, 0.12f),
                         cloudColor = new Color(1.00f, 0.80f, 0.62f),
-                        fogColor = new Color(0.90f, 0.58f, 0.36f),
-                        fogDensity = 0.0021f,
-                        cloudCoverage = 0.44f,
-                        sunDiscRadiance = 11.5f,
-                        mieStrength = 0.95f
+                        fogColor = new Color(0.92f, 0.56f, 0.34f),
+                        fogDensity = 0.0018f,
+                        cloudCoverage = 0.46f,
+                        sunDiscRadiance = 20.0f,
+                        mieStrength = 1.15f
                     };
                 case MapId.PineValley:
                     return new BiomeSkyPreset
                     {
                         mapId = MapId.PineValley,
                         fileName = "PineValley",
-                        sunEulerAngles = new Vector3(46f, 34f, 0f),
-                        sunColor = new Color(0.99f, 0.96f, 0.84f),
-                        sunIntensity = 1.45f,
-                        zenithColor = new Color(0.14f, 0.40f, 0.78f),
-                        horizonColor = new Color(0.66f, 0.82f, 0.78f),
+                        sunEulerAngles = new Vector3(28f, 36f, 0f),
+                        sunColor = new Color(1.00f, 0.94f, 0.78f),
+                        sunIntensity = 1.68f,
+                        zenithColor = new Color(0.11f, 0.36f, 0.76f),
+                        horizonColor = new Color(0.68f, 0.84f, 0.78f),
                         groundBounceColor = new Color(0.16f, 0.28f, 0.18f),
                         cloudColor = new Color(1.00f, 0.99f, 0.96f),
-                        fogColor = new Color(0.62f, 0.78f, 0.73f),
-                        fogDensity = 0.0018f,
-                        cloudCoverage = 0.54f,
-                        sunDiscRadiance = 9.5f,
-                        mieStrength = 0.62f
+                        fogColor = new Color(0.64f, 0.80f, 0.75f),
+                        fogDensity = 0.0015f,
+                        cloudCoverage = 0.52f,
+                        sunDiscRadiance = 17.0f,
+                        mieStrength = 0.88f
                     };
                 default: // AlpinePeaks
                     return new BiomeSkyPreset
                     {
                         mapId = MapId.AlpinePeaks,
                         fileName = "AlpinePeaks",
-                        sunEulerAngles = new Vector3(40f, -32f, 0f),
-                        sunColor = new Color(1.00f, 0.97f, 0.93f),
-                        sunIntensity = 1.50f,
-                        zenithColor = new Color(0.06f, 0.22f, 0.64f),
-                        horizonColor = new Color(0.68f, 0.86f, 0.98f),
-                        groundBounceColor = new Color(0.54f, 0.68f, 0.84f),
+                        sunEulerAngles = new Vector3(26f, -34f, 0f),
+                        sunColor = new Color(1.00f, 0.96f, 0.90f),
+                        sunIntensity = 1.72f,
+                        zenithColor = new Color(0.05f, 0.19f, 0.62f),
+                        horizonColor = new Color(0.68f, 0.86f, 0.99f),
+                        groundBounceColor = new Color(0.52f, 0.66f, 0.84f),
                         cloudColor = new Color(0.96f, 0.98f, 1.00f),
-                        fogColor = new Color(0.72f, 0.85f, 0.97f),
-                        fogDensity = 0.0019f,
-                        cloudCoverage = 0.38f,
-                        sunDiscRadiance = 12.0f,
-                        mieStrength = 0.72f
+                        fogColor = new Color(0.72f, 0.86f, 0.98f),
+                        fogDensity = 0.0016f,
+                        cloudCoverage = 0.40f,
+                        sunDiscRadiance = 18.0f,
+                        mieStrength = 0.95f
                     };
             }
         }
@@ -258,10 +258,26 @@ namespace RidersMobile.World
                 sky = Color.Lerp(sky, litCloud, density * 0.78f);
             }
 
-            // Crisp HDR sun disc (> 5.0 radiance for real HDR bloom & glossy environment reflections)
-            float sunDisc = SmoothStepRange(0.99875f, 0.99945f, cosTheta);
-            float sunHalo = Mathf.Pow(Mathf.Clamp01(cosTheta), 240f) * 2.2f;
+            // Crisp HDR sun disc (> 10.0 radiance for real HDR bloom & glossy environment reflections)
+            float sunDisc = SmoothStepRange(0.99870f, 0.99945f, cosTheta);
+            float sunHalo = Mathf.Pow(Mathf.Clamp01(cosTheta), 190f) * 2.8f;
             sky += p.sunColor * (sunDisc * p.sunDiscRadiance + sunHalo);
+
+            // Distant 360° atmospheric mountain-range silhouettes along the horizon for massive scale depth
+            float az = Mathf.Atan2(dir.z, dir.x);
+            float farRidge = 0.038f + Mathf.Sin(az * 7f + 0.5f) * 0.022f + Mathf.Sin(az * 13f - 1.2f) * 0.014f + Mathf.Cos(az * 23f + 0.3f) * 0.008f;
+            float midRidge = 0.018f + Mathf.Sin(az * 9f + 2.1f) * 0.016f + Mathf.Cos(az * 19f - 0.8f) * 0.009f;
+            if (up < farRidge && up > -0.02f)
+            {
+                Color farCol = Color.Lerp(p.horizonColor * 0.76f, p.zenithColor * 0.55f + p.horizonColor * 0.35f, 0.48f);
+                farCol += p.sunColor * (Mathf.Pow(Mathf.Clamp01(cosTheta), 10f) * 0.18f);
+                sky = Color.Lerp(sky, farCol, SmoothStepRange(farRidge, farRidge - 0.012f, up) * 0.72f);
+            }
+            if (up < midRidge && up > -0.02f)
+            {
+                Color midCol = Color.Lerp(p.groundBounceColor * 0.85f, p.horizonColor * 0.65f, 0.55f);
+                sky = Color.Lerp(sky, midCol, SmoothStepRange(midRidge, midRidge - 0.009f, up) * 0.78f);
+            }
 
             // Ground hemisphere bounce below horizon for realistic reflections
             if (up < 0f)

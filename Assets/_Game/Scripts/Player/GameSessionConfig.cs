@@ -24,7 +24,7 @@ namespace RidersMobile.Player
         private static bool initialized;
         private static MapId selectedMap = MapId.AlpinePeaks;
         private static GameMode selectedMode = GameMode.FreeRoam;
-        private static GearType selectedStartingGear = GearType.MountainBike;
+        private static GearType selectedStartingGear = GearType.DirtMoto;
 
         public static MapId SelectedMap
         {
@@ -83,7 +83,7 @@ namespace RidersMobile.Player
 
             selectedMap = (MapId)Mathf.Clamp(PlayerPrefs.GetInt(PrefSelectedMap, 0), 0, 2);
             selectedMode = (GameMode)Mathf.Clamp(PlayerPrefs.GetInt(PrefSelectedMode, 0), 0, 1);
-            selectedStartingGear = (GearType)Mathf.Clamp(PlayerPrefs.GetInt(PrefSelectedGear, 0), 0, 1);
+            selectedStartingGear = (GearType)Mathf.Clamp(PlayerPrefs.GetInt(PrefSelectedGear, (int)GearType.DirtMoto), 0, 3);
             initialized = true;
         }
 
@@ -112,6 +112,17 @@ namespace RidersMobile.Player
         public static string GetModeDisplayName(GameMode mode)
         {
             return mode == GameMode.TimeTrial ? "TIME-TRIAL" : "FREE-ROAM";
+        }
+
+        public static string GetGearDisplayName(GearType gear)
+        {
+            switch (gear)
+            {
+                case GearType.DirtMoto: return "ENDURO MOTO";
+                case GearType.TrailATV: return "4x4 QUAD ATV";
+                case GearType.Hoverboard: return "PRO HOVERBOARD";
+                default: return "CARBON DH BIKE";
+            }
         }
     }
 }

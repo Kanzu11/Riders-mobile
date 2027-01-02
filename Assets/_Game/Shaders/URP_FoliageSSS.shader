@@ -68,6 +68,7 @@ Shader "RidersMobile/URP_FoliageSSS"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_fog
+            #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
@@ -78,6 +79,7 @@ Shader "RidersMobile/URP_FoliageSSS"
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
                 float2 uv         : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -91,6 +93,7 @@ Shader "RidersMobile/URP_FoliageSSS"
 
             Varyings Vert(Attributes input)
             {
+                UNITY_SETUP_INSTANCE_ID(input);
                 Varyings output;
                 float3 swayedOS = ApplyWindSway(input.positionOS.xyz);
                 VertexPositionInputs posInputs = GetVertexPositionInputs(swayedOS);
@@ -151,6 +154,7 @@ Shader "RidersMobile/URP_FoliageSSS"
             #pragma vertex ShadowVert
             #pragma fragment ShadowFrag
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
 
@@ -161,11 +165,13 @@ Shader "RidersMobile/URP_FoliageSSS"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct Varyings { float4 positionCS : SV_POSITION; };
 
             Varyings ShadowVert(Attributes input)
             {
+                UNITY_SETUP_INSTANCE_ID(input);
                 Varyings output;
                 float3 swayedOS = ApplyWindSway(input.positionOS.xyz);
                 float3 posWS = TransformObjectToWorld(swayedOS);

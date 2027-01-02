@@ -306,6 +306,20 @@ namespace RidersMobile.Player
                 return;
             }
 
+            RagdollCrashController ragdoll = GetComponent<RagdollCrashController>();
+            if (ragdoll != null && reason != "OUT OF BOUNDS" && !ragdoll.IsCrashing)
+            {
+                lastRespawnTime = Time.time + 1.5f;
+                OnWipeout?.Invoke(reason);
+                Vector3 impactV = rb != null ? rb.linearVelocity : Vector3.zero;
+                Vector3 impactW = rb != null ? rb.angularVelocity : Vector3.zero;
+                ragdoll.TriggerCrashSequence(impactV, impactW, () =>
+                {
+                    RespawnAtPose(lastSafePos + Vector3.up * 1.1f, lastSafeRot);
+                });
+                return;
+            }
+
             RespawnAtPose(lastSafePos + Vector3.up * 1.1f, lastSafeRot);
             OnWipeout?.Invoke(reason);
         }

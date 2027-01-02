@@ -1,6 +1,7 @@
 using System;
 using RidersMobile.Rendering;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 namespace RidersMobile.Player
@@ -164,6 +165,29 @@ namespace RidersMobile.Player
                     {
                         feature.SetActive(enableSsao);
                     }
+                }
+            }
+
+            UniversalRenderPipelineAsset rp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (rp != null)
+            {
+                switch (QualityTier)
+                {
+                    case GraphicsQualityTier.Ultra:
+                        rp.renderScale = 1.0f;
+                        rp.msaaSampleCount = 4;
+                        rp.shadowDistance = 145f;
+                        break;
+                    case GraphicsQualityTier.Performance:
+                        rp.renderScale = 0.85f;
+                        rp.msaaSampleCount = 1;
+                        rp.shadowDistance = 65f;
+                        break;
+                    default:
+                        rp.renderScale = 1.0f;
+                        rp.msaaSampleCount = 2;
+                        rp.shadowDistance = 115f;
+                        break;
                 }
             }
         }
