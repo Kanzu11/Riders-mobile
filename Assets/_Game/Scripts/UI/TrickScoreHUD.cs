@@ -43,7 +43,10 @@ namespace RidersMobile.UI
         private int currentComboMultiplier = 1;
         private float comboTimer;
         private float statusBannerTimer;
+        private float comboPopScale = 1f;
+        private float bannerPopScale = 1f;
         private bool eventsSubscribed;
+        private bool careerSubscribed;
 
         public void Configure(
             TrickSystem tricks,
@@ -159,11 +162,25 @@ namespace RidersMobile.UI
                 worldStreamer.OnMapInitialized += HandleMapInitialized;
             }
 
+            if (!careerSubscribed && CareerProgressionManager.Instance != null)
+            {
+                CareerProgressionManager.Instance.OnContractCompleted += HandleContractCompleted;
+                CareerProgressionManager.Instance.OnLevelUp += HandleLevelUp;
+                careerSubscribed = true;
+            }
+
             eventsSubscribed = true;
         }
 
         private void UnsubscribeEvents()
         {
+            if (careerSubscribed && CareerProgressionManager.Instance != null)
+            {
+                CareerProgressionManager.Instance.OnContractCompleted -= HandleContractCompleted;
+                CareerProgressionManager.Instance.OnLevelUp -= HandleLevelUp;
+            }
+            careerSubscribed = false;
+
             if (!eventsSubscribed)
             {
                 return;
@@ -201,10 +218,11 @@ namespace RidersMobile.UI
         {
             bool airborne = trickSystem != null && trickSystem.IsAirborne;
 
-            // Award continuous style combo points while holding a balanced Wheelie!
+            // Award continuous style combo points + career contract progress while holding a balanced Wheelie!
             var activeVeh = gearSwitcher != null ? gearSwitcher.ActiveVehicle : null;
             if (!airborne && activeVeh != null && activeVeh.IsWheelieActive)
             {
+                CareerProgressionManager.Instance?.ReportWheelieTime(Time.deltaTime);
                 wheelieAccum += 140f * Time.deltaTime;
                 if (wheelieAccum >= 10f)
                 {
@@ -214,6 +232,13 @@ namespace RidersMobile.UI
                     comboTimer = comboWindowDuration;
                 }
             }
+
+            // Damped elastic spring-pop feedback on combo & status callouts
+            float ud = Time.unscaledDeltaTime;
+            comboPopScale = Mathf.Lerp(comboPopScale, 1f, Mathf.Clamp01(ud * 12f));
+            bannerPopScale = Mathf.Lerp(bannerPopScale, 1f, Mathf.Clamp01(ud * 11f));
+            if (comboText != null) comboText.transform.localScale = Vector3.one * comboPopScale;
+            if (statusBannerText != null) statusBannerText.transform.localScale = Vector3.one * bannerPopScale;
 
             if (pendingComboBasePoints > 0 && !airborne)
             {
@@ -319,7 +344,22 @@ namespace RidersMobile.UI
             string modeName = GameSessionConfig.GetModeDisplayName(checkpointSystem.ActiveMode);
             string cp = $"CP {checkpointSystem.ClearedCount}/{checkpointSystem.TotalCheckpoints}";
 
-            if (checkpointSystem.ActiveMode == GameMode.TimeTrial)
+            if (checkpointSystem.ActiveMode == GameMode.MassRush)
+            {
+                int rank = checkpointSystem.IsRunCompleted
+                    ? checkpointSystem.LastMassRushRank
+                    : (AIRivalRidersManager.Instance != null ? AIRivalRidersManager.Instance.GetPlayerRaceRank() : 1);
+                if (checkpointSystem.IsRunCompleted)
+                {
+                    string medal = rank == 1 ? "GOLD PODIUM!" : (rank == 2 ? "SILVER!" : (rank == 3 ? "BRONZE!" : "FINISHED!"));
+                    modeTimerText.text = $"FINISH!  POS {rank}/7  —  {medal}";
+                }
+                else
+                {
+                    modeTimerText.text = $"{modeName}  |  POS {rank}/7  |  {RunRecordManager.FormatTime(checkpointSystem.ElapsedTimeSeconds)}  |  {cp}";
+                }
+            }
+            else if (checkpointSystem.ActiveMode == GameMode.TimeTrial)
             {
                 modeTimerText.text = $"{modeName}  |  {RunRecordManager.FormatTime(checkpointSystem.ElapsedTimeSeconds)}  |  {cp}";
             }
@@ -338,11 +378,13 @@ namespace RidersMobile.UI
 
             if (worldStreamer != null)
             {
-                mapChunkText.text = $"{worldStreamer.ActiveMapDisplayName}  |  CHUNKS {worldStreamer.LoadedChunkCount}/{worldStreamer.TotalChunkCount}";
+                int lvl = CareerProgressionManager.Instance != null ? CareerProgressionManager.Instance.CurrentLevel : 1;
+                string rank = CareerProgressionManager.GetRankTitle(lvl);
+                mapChunkText.text = $"{worldStreamer.ActiveMapDisplayName}  •  LVL {lvl} {rank}";
             }
             else
             {
-                mapChunkText.text = "PROTOTYPE MOUNTAIN";
+                mapChunkText.text = "RIDERS MOBILE";
             }
         }
 
@@ -366,6 +408,7 @@ namespace RidersMobile.UI
             }
 
             comboTimer = comboWindowDuration;
+            comboPopScale = 1.32f;
         }
 
         private float wheelieAccum;
@@ -376,7 +419,21 @@ namespace RidersMobile.UI
             currentComboMultiplier = Mathf.Clamp(currentComboMultiplier + 1, 1, maxComboMultiplier);
             if (currentComboMultiplier > MaxComboThisRun) MaxComboThisRun = currentComboMultiplier;
             comboTimer = comboWindowDuration;
-            ShowStatusBanner($"{label}! +{points}", new Color(1.00f, 0.72f, 0.16f, 1f), 1.6f);
+            comboPopScale = 1.34f;
+            ShowStatusBanner($"{label}! +{points}", new Color(1.00f, 0.72f, 0.16f, 1f), 1.65f);
+        }
+
+        private void HandleContractCompleted(string title, int xpReward)
+        {
+            RidersMobile.Audio.ProceduralAudioManager.Instance?.PlayContractCompletedSfx();
+            ShowStatusBanner($"CONTRACT COMPLETE! {title}  +{xpReward} XP", new Color(1.00f, 0.86f, 0.18f, 1f), 2.8f);
+            RefreshMapChunkLabel();
+        }
+
+        private void HandleLevelUp(int newLevel, string rankTitle)
+        {
+            ShowStatusBanner($"LEVEL UP! LVL {newLevel} — {rankTitle}", new Color(0.24f, 0.96f, 1.00f, 1f), 3.2f);
+            RefreshMapChunkLabel();
         }
 
         private void HandleGearSwitched(GearType gear)
@@ -445,7 +502,14 @@ namespace RidersMobile.UI
 
             RefreshBestRunLabel();
 
-            if (mode == GameMode.TimeTrial)
+            if (mode == GameMode.MassRush)
+            {
+                int r = checkpointSystem != null ? checkpointSystem.LastMassRushRank : 1;
+                string medal = r == 1 ? "GOLD!" : (r == 2 ? "SILVER!" : (r == 3 ? "BRONZE!" : "DONE!"));
+                ShowStatusBanner($"MASS RUSH POS {r}/7 — {medal}  {RunRecordManager.FormatTime(elapsedSeconds)}",
+                    new Color(1f, 0.86f, 0.16f, 1f), 3.6f);
+            }
+            else if (mode == GameMode.TimeTrial)
             {
                 string tag = newBestTime ? "NEW RECORD TIME!" : "RUN COMPLETE!";
                 ShowStatusBanner($"{tag}  {RunRecordManager.FormatTime(elapsedSeconds)}  |  SCORE {TotalRunScore:N0}",
@@ -461,7 +525,7 @@ namespace RidersMobile.UI
 
         private void HandleRunResetToPeak()
         {
-            if (GameSessionConfig.SelectedMode == GameMode.TimeTrial)
+            if (GameSessionConfig.SelectedMode == GameMode.TimeTrial || GameSessionConfig.SelectedMode == GameMode.MassRush)
             {
                 pendingComboBasePoints = 0;
                 currentComboMultiplier = 1;
@@ -492,11 +556,14 @@ namespace RidersMobile.UI
 
         private void BankPendingCombo(bool showBanner)
         {
-            int banked = pendingComboBasePoints * currentComboMultiplier;
+            int flowMult = (NearMissFlowController.Instance != null && NearMissFlowController.Instance.IsFlowStateActive) ? 2 : 1;
+            int banked = pendingComboBasePoints * currentComboMultiplier * flowMult;
             TotalRunScore += banked;
             pendingComboBasePoints = 0;
             currentComboMultiplier = 1;
             comboTimer = 0f;
+
+            CareerProgressionManager.Instance?.AddXP(Mathf.Clamp(banked / 18, 8, 450));
 
             MapId map = worldStreamer != null ? worldStreamer.ActiveMapId : GameSessionConfig.SelectedMap;
             GameMode mode = checkpointSystem != null ? checkpointSystem.ActiveMode : GameSessionConfig.SelectedMode;
@@ -505,9 +572,10 @@ namespace RidersMobile.UI
 
             if (showBanner)
             {
+                string flowTag = flowMult > 1 ? " (FLOW 2X)" : string.Empty;
                 string msg = isNewBest
-                    ? $"NEW BEST! +{banked:N0} PTS"
-                    : $"+{banked:N0} PTS BANKED";
+                    ? $"NEW BEST! +{banked:N0}{flowTag}"
+                    : $"+{banked:N0} PTS BANKED{flowTag}";
                 ShowStatusBanner(msg, isNewBest ? new Color(1f, 0.88f, 0.16f, 1f) : new Color(0.28f, 1f, 0.52f, 1f), 1.6f);
             }
         }
@@ -551,6 +619,7 @@ namespace RidersMobile.UI
             statusBannerText.text = text;
             statusBannerText.color = color;
             statusBannerTimer = duration;
+            bannerPopScale = 1.24f;
         }
     }
 }

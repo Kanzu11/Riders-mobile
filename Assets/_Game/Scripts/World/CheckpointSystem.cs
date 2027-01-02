@@ -24,6 +24,26 @@ namespace RidersMobile.World
         public bool IsTimerRunning { get; private set; }
         public bool IsRunCompleted { get; private set; }
         public float ElapsedTimeSeconds { get; private set; }
+        public int LastMassRushRank { get; private set; } = 1;
+
+        public Vector3 GetNextGatePosition(out bool found)
+        {
+            if (activeGates.TryGetValue(NextCheckpointIndex, out CheckpointGate target) && target != null)
+            {
+                found = true;
+                return target.transform.position;
+            }
+            foreach (KeyValuePair<int, CheckpointGate> pair in activeGates)
+            {
+                if (pair.Value != null && !clearedIndices.Contains(pair.Key))
+                {
+                    found = true;
+                    return pair.Value.transform.position;
+                }
+            }
+            found = false;
+            return Vector3.zero;
+        }
 
         public event Action<int, int, float> OnCheckpointCleared;
         public event Action OnRunResetToPeak;
@@ -150,14 +170,15 @@ namespace RidersMobile.World
 
         private void Update()
         {
-            if (ActiveMode == GameMode.TimeTrial && !IsRunCompleted && !IsTimerRunning && playerRb != null)
+            bool timedMode = ActiveMode == GameMode.TimeTrial || ActiveMode == GameMode.MassRush;
+            if (timedMode && !IsRunCompleted && !IsTimerRunning && playerRb != null)
             {
                 if (!hasRecordedStartPos)
                 {
                     startPosition = playerRb.position;
                     hasRecordedStartPos = true;
                 }
-                else if (Vector3.Distance(playerRb.position, startPosition) > 4.0f)
+                else if (Vector3.Distance(playerRb.position, startPosition) > 2.5f)
                 {
                     IsTimerRunning = true;
                 }
@@ -177,8 +198,9 @@ namespace RidersMobile.World
             }
 
             int idx = gate.CheckpointIndex;
+            bool sequentialMode = ActiveMode == GameMode.TimeTrial || ActiveMode == GameMode.MassRush;
 
-            if (ActiveMode == GameMode.TimeTrial)
+            if (sequentialMode)
             {
                 if (IsRunCompleted)
                 {
@@ -208,6 +230,13 @@ namespace RidersMobile.World
                     {
                         IsRunCompleted = true;
                         IsTimerRunning = false;
+                        if (ActiveMode == GameMode.MassRush)
+                        {
+                            LastMassRushRank = AIRivalRidersManager.Instance != null
+                                ? AIRivalRidersManager.Instance.GetPlayerRaceRank()
+                                : 1;
+                            CareerProgressionManager.Instance?.ReportMassRushFinish(LastMassRushRank);
+                        }
                         OnRunCompleted?.Invoke(ElapsedTimeSeconds);
                     }
                 }

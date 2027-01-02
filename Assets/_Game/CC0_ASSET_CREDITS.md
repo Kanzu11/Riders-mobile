@@ -46,3 +46,37 @@ Sourced via [Robj1925/free-sfx-library](https://github.com/Robj1925/free-sfx-lib
 | `cc0_gear_whoosh.wav` | `sfx-kit` (Wyzowl) | Vehicle switch whoosh | CC0 1.0 |
 | `cc0_checkpoint_chime.wav` | `sfx-kit` (Wyzowl) | Checkpoint & finish chime | CC0 1.0 |
 | `cc0_ui_click.wav` | `sfx-kit` (Wyzowl) | UI button click | CC0 1.0 |
+
+
+## 5. v1.0.0 Real Field-Recorded Nature & Vehicle Audio (`Assets/_Game/Audio/RealField/`)
+All 26 clips below are **100% CC0 1.0 / Public Domain** outdoor field recordings and foley samples:
+- **ESC-50 CC0 Individual Clips** (`https://github.com/karolpiczak/ESC-50` — verified `[CC0]` in upstream `LICENSE`):
+  - `real_winter_wind_loop.wav` (`3-117504-A-16.wav`, klangfabrik `winter wind 01a.aiff`, CC0)
+  - `real_roaring_mountain_wind.wav` (`5-117773-A-16.wav`, klangfabrik `roaring wind.aiff`, CC0)
+  - `real_canyon_breeze.wav` (`1-29532-A-16.wav`, eliasheuninck `wind3.wav`, CC0)
+  - `real_binaural_forest_birds.wav` (`4-187769-A-14.wav`, dwareing `binaural-birds-06-05-2013`, CC0)
+  - `real_song_thrush_chirp.wav` (`2-122616-A-14.wav`, urupin `Song thrush`, CC0)
+  - `real_bird_chirps_outdoor.wav` (`3-181132-A-14.wav`, keweldog `bird chirps.wav`, CC0)
+  - `real_mountain_crow_call.wav` (`1-56233-A-9.wav`, Q.K. `Crows_01.wav`, CC0)
+  - `real_canyon_crickets.wav` (`3-134802-A-13.wav`, ianjuby `barrage_of_crickets_chirping.wav`, CC0)
+  - `real_forest_rain.wav` (`1-50060-A-10.wav`, vibe_crc `rain_session_27sec_2006.wav`, CC0)
+  - `real_distant_thunder.wav` (`4-161519-A-19.wav`, daveincamas `20120720Thunder.wav`, CC0)
+  - `real_flare_crackle.wav` (`3-145774-A-12.wav`, sagetyrtle `crackling_fire_021012.wav`, CC0)
+  - `real_engine_idle_loop.wav` (`4-186935-A-44.wav`, ReadeOnly `engine_idle_loop.wav`, CC0)
+  - `real_engine_accel_high.wav` (`3-141240-A-44.wav`, lovretta `Renault 19 underhood acceleration`, CC0)
+  - `real_engine_rev_up.wav` (`4-186962-A-44.wav`, ReadeOnly `engine2_up.wav`, CC0)
+  - `real_water_splash.wav` (`1-50623-A-15.wav`, vibe_crc `water_splash_10shots.wav`, CC0)
+- **Wikimedia Commons (Public Domain):**
+  - `real_forest_birds_chorus.ogg` (`Birds_forest.ogg`, Public Domain)
+- **Robj1925/free-sfx-library (CC0 1.0, non-synth foley only):**
+  - `real_mountain_creek_loop.ogg` (`lavender-cc0-sounds/100-cc0-sfx-2/sfx100v2_loop_water_01.ogg`, CC0)
+  - `real_snow_crunch.wav` (`jinglescript-sfx/footstep-snow.wav`, CC0)
+  - `real_chain_clatter.wav` (`stargate-sample-pack/karoryfer/percussion/chain_drop.wav`, CC0)
+  - `real_nearmiss_whoosh.wav` (`sfx-kit/whooshes/whoosh-fast-hard.wav`, CC0)
+  - `real_landing_impact.wav` (`sfx-kit/impacts/impact-deep-firm.wav`, CC0)
+  - `real_crash_heavy.wav` (`sfx-kit/impacts/impact-heavy-hard.wav`, CC0)
+  - `real_mech_latch.wav` (`sfx-kit/mechanical/mechanical-latch-light.wav`, CC0)
+  - `real_ui_click.wav` (`sfx-kit/interface/click-button-soft.wav`, CC0)
+- **Derived Seamless Loops (built directly from the CC0 real recordings above):**
+  - `real_tire_snow_gravel_loop.wav` (granular snow/gravel roll derived from `real_snow_crunch.wav`)
+  - `real_mtb_freehub_loop.wav` (18 clicks/sec MTB freehub ratchet derived from `real_mech_latch.wav`)

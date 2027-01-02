@@ -18,8 +18,18 @@ namespace RidersMobile.UI
         [Header("Mode Selector")]
         [SerializeField] private Button freeRoamButton;
         [SerializeField] private Button timeTrialButton;
+        [SerializeField] private Button massRushButton;
         [SerializeField] private Image freeRoamHighlight;
         [SerializeField] private Image timeTrialHighlight;
+        [SerializeField] private Image massRushHighlight;
+
+        [Header("Career & Livery Showroom (v1.0.0)")]
+        [SerializeField] private Text careerRankText;
+        [SerializeField] private Image careerXpFill;
+        [SerializeField] private Text contractsText;
+        [SerializeField] private Text liveryNameText;
+        [SerializeField] private Button[] liverySwatchButtons;
+        [SerializeField] private Image[] liverySwatchRings;
 
         [Header("Gear Showcase Selector (4 Vehicles)")]
         [SerializeField] private Button bikeGearButton;
@@ -129,6 +139,21 @@ namespace RidersMobile.UI
             if (atvGearButton != null) atvGearButton.onClick.AddListener(() => SelectGear(GearType.TrailATV));
         }
 
+        public void ConfigureShowroomV100(
+            Button massBtn, Image massBg,
+            Text rankLbl, Image xpFill, Text contractsLbl,
+            Text liveryLbl, Button[] swatchBtns, Image[] swatchRings)
+        {
+            massRushButton = massBtn;
+            massRushHighlight = massBg;
+            careerRankText = rankLbl;
+            careerXpFill = xpFill;
+            contractsText = contractsLbl;
+            liveryNameText = liveryLbl;
+            liverySwatchButtons = swatchBtns;
+            liverySwatchRings = swatchRings;
+        }
+
         private void BindButtons()
         {
             if (alpinePeaksButton != null) alpinePeaksButton.onClick.AddListener(() => SelectMap(MapId.AlpinePeaks));
@@ -137,13 +162,86 @@ namespace RidersMobile.UI
 
             if (freeRoamButton != null) freeRoamButton.onClick.AddListener(() => SelectMode(GameMode.FreeRoam));
             if (timeTrialButton != null) timeTrialButton.onClick.AddListener(() => SelectMode(GameMode.TimeTrial));
+            if (massRushButton != null) massRushButton.onClick.AddListener(() => SelectMode(GameMode.MassRush));
 
             if (bikeGearButton != null) bikeGearButton.onClick.AddListener(() => SelectGear(GearType.MountainBike));
             if (hoverboardGearButton != null) hoverboardGearButton.onClick.AddListener(() => SelectGear(GearType.Hoverboard));
             if (motoGearButton != null) motoGearButton.onClick.AddListener(() => SelectGear(GearType.DirtMoto));
             if (atvGearButton != null) atvGearButton.onClick.AddListener(() => SelectGear(GearType.TrailATV));
 
+            if (liverySwatchButtons != null)
+            {
+                for (int i = 0; i < liverySwatchButtons.Length; i++)
+                {
+                    int idx = i;
+                    if (liverySwatchButtons[i] != null)
+                    {
+                        liverySwatchButtons[i].onClick.AddListener(() => SelectLivery(idx));
+                    }
+                }
+            }
+
             if (playButton != null) playButton.onClick.AddListener(LaunchGame);
+        }
+
+        private void SelectLivery(int index)
+        {
+            CareerProgressionManager career = CareerProgressionManager.Instance;
+            if (career == null) return;
+            if (!career.IsLiveryUnlocked(index))
+            {
+                if (liveryNameText != null)
+                {
+                    liveryNameText.text = $"LOCKED — REACH LVL {career.GetLiveryUnlockLevel(index)}";
+                    liveryNameText.color = new Color(1f, 0.56f, 0.24f, 1f);
+                }
+                return;
+            }
+            career.SelectedLiveryIndex = index;
+            showcaseCamera?.ApplyLiveryToShowroom(index);
+            showcaseCamera?.NotifyShowroomPunch();
+            RefreshCareerAndLiveryUI();
+        }
+
+        private void RefreshCareerAndLiveryUI()
+        {
+            CareerProgressionManager career = CareerProgressionManager.Instance;
+            if (career == null) return;
+
+            int lvl = career.CurrentLevel;
+            if (careerRankText != null)
+            {
+                careerRankText.text = $"LVL {lvl}  —  {CareerProgressionManager.GetRankTitle(lvl)}  ({career.TotalXP:N0} XP)";
+            }
+            if (careerXpFill != null)
+            {
+                careerXpFill.fillAmount = career.LevelProgress01;
+            }
+            if (contractsText != null)
+            {
+                contractsText.text = career.GetContractSummaryText();
+            }
+
+            int sel = career.SelectedLiveryIndex;
+            if (liveryNameText != null)
+            {
+                liveryNameText.text = $"LIVERY: {career.GetLiveryName(sel)}";
+                liveryNameText.color = Color.white;
+            }
+
+            if (liverySwatchRings != null)
+            {
+                for (int i = 0; i < liverySwatchRings.Length; i++)
+                {
+                    if (liverySwatchRings[i] == null) continue;
+                    bool unlocked = career.IsLiveryUnlocked(i);
+                    bool selected = (i == sel);
+                    liverySwatchRings[i].color = selected
+                        ? new Color(1f, 0.88f, 0.22f, 1f)
+                        : (unlocked ? new Color(1f, 1f, 1f, 0.35f) : new Color(0.25f, 0.25f, 0.30f, 0.45f));
+                }
+            }
+            showcaseCamera?.ApplyLiveryToShowroom(sel);
         }
 
         private void Update()
@@ -189,6 +287,7 @@ namespace RidersMobile.UI
 
             SetHighlight(freeRoamHighlight, selectedMode == GameMode.FreeRoam, activeModeColor);
             SetHighlight(timeTrialHighlight, selectedMode == GameMode.TimeTrial, activeModeColor);
+            SetHighlight(massRushHighlight, selectedMode == GameMode.MassRush, new Color(1.00f, 0.34f, 0.16f, 0.96f));
 
             SetHighlight(bikeGearHighlight, selectedGear == GearType.MountainBike, activeGearColor);
             SetHighlight(hoverboardGearHighlight, selectedGear == GearType.Hoverboard, new Color(0.10f, 0.88f, 1.00f, 0.96f));
@@ -235,10 +334,15 @@ namespace RidersMobile.UI
 
             if (modeDescText != null)
             {
-                modeDescText.text = selectedMode == GameMode.TimeTrial
-                    ? "Race 8 sequential checkpoints from summit to valley for the fastest time."
-                    : "Explore freely across all chunks, chain tricks, and teleport to peak anytime.";
+                if (selectedMode == GameMode.MassRush)
+                    modeDescText.text = "Side-by-side summit race vs 6 pro AI riders down all 8 gates for Gold podium XP!";
+                else if (selectedMode == GameMode.TimeTrial)
+                    modeDescText.text = "Race 8 sequential checkpoints from summit to valley for the fastest time.";
+                else
+                    modeDescText.text = "Explore freely across all chunks, skim trees for Flow 2X, and teleport anytime.";
             }
+
+            RefreshCareerAndLiveryUI();
 
             if (bestStatsText != null)
             {
@@ -252,6 +356,7 @@ namespace RidersMobile.UI
             {
                 showcaseCamera.SetFocusedGear(selectedGear);
                 showcaseCamera.ApplyMapThemePreview(selectedMap);
+                showcaseCamera.NotifyShowroomPunch();
             }
         }
 

@@ -1,3 +1,4 @@
+using RidersMobile.Audio;
 using RidersMobile.Player;
 using RidersMobile.Rendering;
 using UnityEngine;
@@ -8,11 +9,14 @@ namespace RidersMobile.World
     /// Spawns a lightweight pool of 6 autonomous AI freeriders carving down nearby
     /// mountain ridges, launching off cliff lips on ballistic arcs, and rocking distinct
     /// pro team jersey tints — zero PhysX Rigidbody/Collider overhead for rock-solid
-    /// 60 FPS on mobile!
+    /// 60 FPS on mobile! Supports Free-Roam ambient riding AND competitive Mass Rush mode.
     /// </summary>
     public class AIRivalRidersManager : MonoBehaviour
     {
+        public static AIRivalRidersManager Instance { get; private set; }
+
         private const int MaxRivals = 6;
+        private const float FinishLineZ = 706f;
 
         [Header("References")]
         [SerializeField] private Transform playerTransform;
@@ -39,12 +43,45 @@ namespace RidersMobile.World
             public float weaveFreq;
             public float weavePhase;
             public float weaveAmp;
+            public float raceLaneOffset;
+            public bool finishedRace;
         }
 
         private readonly RivalAgent[] agents = new RivalAgent[MaxRivals];
         private MapId activeBiome = MapId.AlpinePeaks;
         private bool spawned;
         private bool subscribed;
+        private CheckpointSystem subscribedCheckpoint;
+
+        public int ActiveRivalCount => spawned ? MaxRivals : 0;
+
+        public bool TryGetRivalPosition(int index, out Vector3 pos)
+        {
+            if (spawned && index >= 0 && index < agents.Length && agents[index] != null && agents[index].root != null && agents[index].root.activeSelf)
+            {
+                pos = agents[index].pos;
+                return true;
+            }
+            pos = Vector3.zero;
+            return false;
+        }
+
+        /// <summary>Returns 1..7 live race standing against the 6 AI riders (based on downhill Z progress).</summary>
+        public int GetPlayerRaceRank()
+        {
+            if (!spawned || playerTransform == null) return 1;
+            float playerZ = playerTransform.position.z;
+            int rank = 1;
+            for (int i = 0; i < agents.Length; i++)
+            {
+                RivalAgent a = agents[i];
+                if (a != null && a.root != null && a.root.activeSelf && a.pos.z > playerZ)
+                {
+                    rank++;
+                }
+            }
+            return Mathf.Clamp(rank, 1, MaxRivals + 1);
+        }
 
         private static readonly Color[] TeamTints =
         {
@@ -74,12 +111,18 @@ namespace RidersMobile.World
 
         private void Awake()
         {
+            Instance = this;
             if (worldStreamer == null) worldStreamer = FindFirstObjectByType<WorldStreamer>();
             if (playerTransform == null)
             {
                 GearSwitcher gs = FindFirstObjectByType<GearSwitcher>();
                 if (gs != null) playerTransform = gs.transform;
             }
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
         }
 
         private void OnEnable()
@@ -89,11 +132,13 @@ namespace RidersMobile.World
                 worldStreamer.OnMapInitialized += HandleMapChanged;
                 subscribed = true;
             }
+            TrySubscribeCheckpoint();
         }
 
         private void Start()
         {
             if (worldStreamer != null) activeBiome = worldStreamer.ActiveMapId;
+            TrySubscribeCheckpoint();
             SpawnPool();
         }
 
@@ -104,12 +149,45 @@ namespace RidersMobile.World
                 worldStreamer.OnMapInitialized -= HandleMapChanged;
                 subscribed = false;
             }
+            if (subscribedCheckpoint != null)
+            {
+                subscribedCheckpoint.OnRunResetToPeak -= HandleResetToPeak;
+                subscribedCheckpoint = null;
+            }
+        }
+
+        private void TrySubscribeCheckpoint()
+        {
+            if (subscribedCheckpoint != null) return;
+            if (CheckpointSystem.Instance != null)
+            {
+                subscribedCheckpoint = CheckpointSystem.Instance;
+                subscribedCheckpoint.OnRunResetToPeak += HandleResetToPeak;
+            }
+        }
+
+        private void HandleResetToPeak()
+        {
+            if (!spawned) return;
+            if (GameSessionConfig.SelectedMode == GameMode.MassRush)
+            {
+                LineUpForMassRushStart();
+            }
+            else if (playerTransform != null)
+            {
+                for (int i = 0; i < agents.Length; i++) RepositionAhead(agents[i], i);
+            }
         }
 
         private void HandleMapChanged(MapId newMap)
         {
             activeBiome = newMap;
-            if (spawned && playerTransform != null)
+            if (!spawned) return;
+            if (GameSessionConfig.SelectedMode == GameMode.MassRush)
+            {
+                LineUpForMassRushStart();
+            }
+            else if (playerTransform != null)
             {
                 for (int i = 0; i < agents.Length; i++) RepositionAhead(agents[i], i);
             }
@@ -170,18 +248,61 @@ namespace RidersMobile.World
                 if (g == GearType.DirtMoto) driver.SetExtraVehicleRoots(veh.transform, null);
                 else if (g == GearType.TrailATV) driver.SetExtraVehicleRoots(null, veh.transform);
 
+                // Attach 3D Doppler spatial pass-by audio on the first 3 rivals
+                if (i < 3)
+                {
+                    AudioSource dopplerSrc = root.AddComponent<AudioSource>();
+                    WorldSpatialAudioEmitter emitter = root.AddComponent<WorldSpatialAudioEmitter>();
+                    emitter.Configure(SpatialEmitterKind.RivalDoppler, volume: 0.34f, maxDist: 44f, doppler: 1.8f, pitch: 0.92f + i * 0.12f);
+                    dopplerSrc.enabled = true;
+                }
+
+                float[] lanes = { -9.5f, -5.8f, -2.4f, 2.4f, 5.8f, 9.5f };
                 agents[i] = new RivalAgent
                 {
                     root = root,
                     gear = g,
-                    speed = 13.5f + (i % 4) * 2.2f,
+                    speed = 15.2f + (i % 4) * 1.9f,
                     weaveFreq = 0.38f + (i % 3) * 0.14f,
                     weavePhase = i * 1.4f,
-                    weaveAmp = 14f + (i % 3) * 6f
+                    weaveAmp = 14f + (i % 3) * 6f,
+                    raceLaneOffset = lanes[i % lanes.Length]
                 };
-                RepositionAhead(agents[i], i);
+                if (GameSessionConfig.SelectedMode == GameMode.MassRush)
+                {
+                    LineUpSingleForMassRush(agents[i], i);
+                }
+                else
+                {
+                    RepositionAhead(agents[i], i);
+                }
             }
             spawned = true;
+        }
+
+        public void LineUpForMassRushStart()
+        {
+            for (int i = 0; i < agents.Length; i++)
+            {
+                if (agents[i] != null) LineUpSingleForMassRush(agents[i], i);
+            }
+        }
+
+        private void LineUpSingleForMassRush(RivalAgent a, int index)
+        {
+            if (a == null) return;
+            float z = -4.0f + (index / 2) * 3.5f;
+            float cx = ProceduralBiomeTerrain.EvaluateCorridorCenterX(activeBiome, z);
+            float x = cx + a.raceLaneOffset;
+            ProceduralBiomeTerrain.EvaluatePoint(activeBiome, x, z, out Vector3 gPos, out Vector3 norm);
+            a.pos = gPos;
+            a.yawDeg = 0f;
+            a.velY = 0f;
+            a.airborne = false;
+            a.finishedRace = false;
+            Quaternion slopeRot = Quaternion.LookRotation(Vector3.ProjectOnPlane(Vector3.forward, norm).normalized, norm);
+            a.root.SetActive(true);
+            a.root.transform.SetPositionAndRotation(a.pos + Vector3.up * (a.gear == GearType.Hoverboard ? 0.35f : 0f), slopeRot);
         }
 
         private void RepositionAhead(RivalAgent a, int index)
@@ -208,11 +329,16 @@ namespace RidersMobile.World
         private void Update()
         {
             if (!spawned || playerTransform == null) return;
+            TrySubscribeCheckpoint();
+
+            bool isMassRush = GameSessionConfig.SelectedMode == GameMode.MassRush;
+            bool massRushWaiting = isMassRush && CheckpointSystem.Instance != null && !CheckpointSystem.Instance.IsTimerRunning && !CheckpointSystem.Instance.IsRunCompleted;
 
             GraphicsQualityTier tier = GraphicsQualityManager.Instance != null
                 ? GraphicsQualityManager.Instance.QualityTier
                 : GraphicsQualityTier.High;
-            int activeMax = tier == GraphicsQualityTier.Ultra ? MaxRivals : (tier == GraphicsQualityTier.Performance ? 2 : 5);
+            int activeMax = isMassRush ? MaxRivals
+                          : (tier == GraphicsQualityTier.Ultra ? MaxRivals : (tier == GraphicsQualityTier.Performance ? 2 : 5));
 
             float dt = Time.deltaTime;
             float t = Time.time;
@@ -226,17 +352,44 @@ namespace RidersMobile.World
                 if (a.root.activeSelf != show) a.root.SetActive(show);
                 if (!show) continue;
 
-                // Keep rivals naturally populating the mountain around the player
-                float distSqr = (a.pos - pPos).sqrMagnitude;
-                if (distSqr > 260f * 260f || (pPos.z - a.pos.z) > 130f)
+                if (massRushWaiting)
                 {
-                    RepositionAhead(a, i);
+                    // Idle rev bounce at the summit starting line
+                    ProceduralBiomeTerrain.EvaluatePoint(activeBiome, a.pos.x, a.pos.z, out Vector3 gIdle, out Vector3 nIdle);
+                    float bob = Mathf.Sin(t * 14f + i) * 0.03f;
+                    a.root.transform.position = gIdle + Vector3.up * ((a.gear == GearType.Hoverboard ? 0.35f : 0f) + bob);
+                    continue;
                 }
 
-                float steerYaw = Mathf.Sin(t * a.weaveFreq + a.weavePhase) * a.weaveAmp * dt;
-                a.yawDeg += steerYaw;
+                if (isMassRush)
+                {
+                    if (a.finishedRace) continue;
+                    // Steer smoothly along the racing corridor toward the finish line
+                    float lookZ = a.pos.z + 18f;
+                    float targetX = ProceduralBiomeTerrain.EvaluateCorridorCenterX(activeBiome, lookZ) + a.raceLaneOffset + Mathf.Sin(t * a.weaveFreq + a.weavePhase) * 2.2f;
+                    float desiredYaw = Mathf.Atan2(targetX - a.pos.x, 18f) * Mathf.Rad2Deg;
+                    a.yawDeg = Mathf.LerpAngle(a.yawDeg, desiredYaw, Mathf.Clamp01(dt * 4.5f));
+                }
+                else
+                {
+                    // Keep rivals naturally populating the mountain around the player
+                    float distSqr = (a.pos - pPos).sqrMagnitude;
+                    if (distSqr > 260f * 260f || (pPos.z - a.pos.z) > 130f)
+                    {
+                        RepositionAhead(a, i);
+                    }
+                    float steerYaw = Mathf.Sin(t * a.weaveFreq + a.weavePhase) * a.weaveAmp * dt;
+                    a.yawDeg += steerYaw;
+                }
+
                 Vector3 fwdXZ = new Vector3(Mathf.Sin(a.yawDeg * Mathf.Deg2Rad), 0f, Mathf.Cos(a.yawDeg * Mathf.Deg2Rad));
-                a.pos += fwdXZ * (a.speed * dt);
+                float moveSpeed = isMassRush ? a.speed * (1.0f + Mathf.Clamp((pPos.z - a.pos.z) * 0.004f, -0.14f, 0.22f)) : a.speed;
+                a.pos += fwdXZ * (moveSpeed * dt);
+
+                if (isMassRush && a.pos.z >= FinishLineZ + 12f)
+                {
+                    a.finishedRace = true;
+                }
 
                 ProceduralBiomeTerrain.EvaluatePoint(activeBiome, a.pos.x, a.pos.z, out Vector3 ground, out Vector3 norm);
 

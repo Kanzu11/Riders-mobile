@@ -141,6 +141,74 @@ namespace RidersMobile.EditorTools
             Box("CabinGlass", cabin.transform, new Vector3(0f, -2.7f, 0f), new Vector3(2.28f, 0.95f, 2.58f), Quaternion.identity, glassMat);
         }
 
+        public static void BuildRidgeFlareGate(Transform parent, MapId biome, float offsetX, float worldZ, Material smokeMat)
+        {
+            LandmarkMats m = EnsureMaterials();
+            float cx = ProceduralBiomeTerrain.EvaluateCorridorCenterX(biome, worldZ);
+            ProceduralBiomeTerrain.EvaluatePoint(biome, cx + offsetX, worldZ, out Vector3 gPos, out _);
+
+            GameObject gateRoot = new GameObject($"RidgeFlareGate_{Mathf.RoundToInt(worldZ)}");
+            gateRoot.transform.SetParent(parent, false);
+            gateRoot.transform.SetPositionAndRotation(gPos, Quaternion.identity);
+
+            // Trigger box generously sized so riding or flying through always counts cleanly
+            BoxCollider trig = gateRoot.AddComponent<BoxCollider>();
+            trig.isTrigger = true;
+            trig.center = new Vector3(0f, 2.8f, 0f);
+            trig.size = new Vector3(10.5f, 7.5f, 5.5f);
+
+            Material flareMat = GetMat("Mat_LM_FlareRedOrange", new Color(1.0f, 0.25f, 0.08f), 0.7f, 0.1f, new Color(1.0f, 0.23f, 0.08f) * 3.4f);
+            ParticleSystem[] smokes = new ParticleSystem[2];
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                int idx = side < 0 ? 0 : 1;
+                float px = side * 4.4f;
+                // Angled timber gate post (no snag collider)
+                Cyl($"TimberPost_{idx}", gateRoot.transform, new Vector3(px, 2.1f, 0f), new Vector3(0.24f, 2.2f, 0.24f),
+                    Quaternion.Euler(0f, 0f, side * -8f), m.timber);
+                // Signal flare stick
+                Cyl($"FlareStick_{idx}", gateRoot.transform, new Vector3(px * 0.90f, 0.55f, 0.2f), new Vector3(0.14f, 0.45f, 0.14f),
+                    Quaternion.Euler(14f, 0f, side * -12f), flareMat);
+
+                if (smokeMat != null)
+                {
+                    GameObject psGo = new GameObject($"FlareSmoke_{idx}");
+                    psGo.transform.SetParent(gateRoot.transform, false);
+                    psGo.transform.localPosition = new Vector3(px * 0.88f, 0.95f, 0.2f);
+                    ParticleSystem ps = psGo.AddComponent<ParticleSystem>();
+                    var main = ps.main;
+                    main.loop = true;
+                    main.playOnAwake = true;
+                    main.startLifetime = 2.4f;
+                    main.startSpeed = 3.2f;
+                    main.startSize = 1.65f;
+                    main.startColor = new Color(1.0f, 0.36f, 0.12f, 0.58f);
+                    main.maxParticles = 28;
+                    main.simulationSpace = ParticleSystemSimulationSpace.World;
+                    var em = ps.emission;
+                    em.rateOverTime = 11f;
+                    var sh = ps.shape;
+                    sh.shapeType = ParticleSystemShapeType.Cone;
+                    sh.angle = 16f;
+                    sh.radius = 0.22f;
+                    var rend = ps.GetComponent<ParticleSystemRenderer>();
+                    rend.sharedMaterial = smokeMat;
+                    rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    rend.receiveShadows = false;
+                    smokes[idx] = ps;
+                }
+            }
+
+            // 3D Spatial Flare Sizzle emitter
+            gateRoot.AddComponent<AudioSource>();
+            var emitter = gateRoot.AddComponent<RidersMobile.Audio.WorldSpatialAudioEmitter>();
+            emitter.Configure(RidersMobile.Audio.SpatialEmitterKind.FlareSizzle, volume: 0.40f, maxDist: 42f, doppler: 0.4f);
+
+            var gateComp = gateRoot.AddComponent<RidgeFlareGate>();
+            gateComp.Configure(smokes);
+        }
+
         private static LandmarkMats EnsureMaterials()
         {
             if (!System.IO.Directory.Exists(MatDir)) System.IO.Directory.CreateDirectory(MatDir);

@@ -45,6 +45,9 @@ namespace RidersMobile.Editor
             public Sprite lensBokehSprite;
             public Sprite radialWheelRingSprite;
             public Sprite vehicleWheelIconSprite;
+            public Sprite speedoArcSprite;
+            public Sprite adrenalineRingSprite;
+            public Sprite calloutPillSprite;
             public VolumeProfile volumeProfile;
             public AssetSwapPalette palette;
             public ScriptableRendererFeature[] ssaoFeatures;
@@ -99,6 +102,9 @@ namespace RidersMobile.Editor
             assets.lensBokehSprite = EnsureLensBokehSprite($"{MaterialsDir}/UI_LensBokehRing.png");
             assets.radialWheelRingSprite = EnsureRadialWheelRingSprite($"{MaterialsDir}/UI_RadialWheelRing.png");
             assets.vehicleWheelIconSprite = EnsureVehicleWheelIconSprite($"{MaterialsDir}/UI_VehicleWheelIcon.png");
+            assets.speedoArcSprite = EnsureArcGaugeSprite($"{MaterialsDir}/UI_SpeedoArc270.png", innerR: 0.72f, outerR: 0.90f, withTicks: true);
+            assets.adrenalineRingSprite = EnsureArcGaugeSprite($"{MaterialsDir}/UI_AdrenalineRing.png", innerR: 0.91f, outerR: 0.975f, withTicks: false);
+            assets.calloutPillSprite = EnsureCalloutPillSprite($"{MaterialsDir}/UI_CalloutPill.png");
 
             assets.volumeProfile = EnsureMobileVolumeProfile();
             assets.ssaoFeatures = ConfigureMobileSSAO();
@@ -612,6 +618,32 @@ namespace RidersMobile.Editor
             }
         }
 
+        public static void ConfigureRealAudioImporters()
+        {
+            const string dir = "Assets/_Game/Audio/RealField";
+            if (!Directory.Exists(dir)) return;
+            foreach (string file in Directory.GetFiles(dir))
+            {
+                string ext = Path.GetExtension(file).ToLowerInvariant();
+                if (ext != ".wav" && ext != ".ogg") continue;
+                string path = file.Replace('\\', '/');
+                AudioImporter imp = AssetImporter.GetAtPath(path) as AudioImporter;
+                if (imp == null) continue;
+                bool isLoop = path.Contains("_loop") || path.Contains("chorus") || path.Contains("breeze") ||
+                              path.Contains("crickets") || path.Contains("rain") || path.Contains("crackle") ||
+                              path.Contains("binaural") || path.Contains("roaring") || path.Contains("accel_high");
+                AudioImporterSampleSettings s = imp.defaultSampleSettings;
+                s.loadType = isLoop ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
+                s.compressionFormat = AudioCompressionFormat.Vorbis;
+                s.quality = isLoop ? 0.65f : 0.72f;
+                s.sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate;
+                imp.defaultSampleSettings = s;
+                imp.forceToMono = !path.Contains("binaural");
+                imp.loadInBackground = isLoop;
+                imp.SaveAndReimport();
+            }
+        }
+
         public static void AttachAudioAndHaptics(
             GameObject host,
             Rigidbody playerRb,
@@ -620,23 +652,48 @@ namespace RidersMobile.Editor
             CheckpointSystem checkpointSystem,
             ScriptableRendererFeature[] ssaoFeatures = null)
         {
+            ConfigureRealAudioImporters();
+
             ProceduralAudioManager audio = host.GetComponent<ProceduralAudioManager>();
             if (audio == null) audio = host.AddComponent<ProceduralAudioManager>();
             audio.Configure(playerRb, gearSwitcher, trickSystem, checkpointSystem);
 
+            const string rf = "Assets/_Game/Audio/RealField";
+            audio.SetRealFieldAudioClips(
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_winter_wind_loop.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_roaring_mountain_wind.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_canyon_breeze.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_forest_birds_chorus.ogg"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_binaural_forest_birds.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_mountain_creek_loop.ogg"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_forest_rain.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_song_thrush_chirp.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_bird_chirps_outdoor.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_mountain_crow_call.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_canyon_crickets.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_distant_thunder.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_flare_crackle.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_engine_idle_loop.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_engine_accel_high.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_engine_rev_up.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_mtb_freehub_loop.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_tire_snow_gravel_loop.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_chain_clatter.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_nearmiss_whoosh.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_landing_impact.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_crash_heavy.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_mech_latch.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_ui_click.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_water_splash.wav"));
+
+            // Keep only crisp neutral UI/checkpoint chime as legacy fallback
             const string cc0Aud = "Assets/_Game/Audio/CC0";
             audio.SetCC0AudioOverrides(
-                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_alpine_wind.ogg"),
-                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_forest_rain.wav"),
-                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_bird_chirp_1.wav"),
-                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_bird_chirp_2.wav"),
-                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_engine_start.wav"),
-                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_boost_surge.wav"),
-                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_tire_screech.wav"),
-                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_crash_impact.wav"),
-                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_gear_whoosh.wav"),
+                null, null, null, null, null, null, null,
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_crash_heavy.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_nearmiss_whoosh.wav"),
                 AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_checkpoint_chime.wav"),
-                AssetDatabase.LoadAssetAtPath<AudioClip>($"{cc0Aud}/cc0_ui_click.wav"));
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{rf}/real_ui_click.wav"));
 
             HapticsManager haptics = host.GetComponent<HapticsManager>();
             if (haptics == null) haptics = host.AddComponent<HapticsManager>();
@@ -1450,6 +1507,87 @@ namespace RidersMobile.Editor
             File.WriteAllBytes(path, tex.EncodeToPNG());
             Object.DestroyImmediate(tex);
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+        }
+
+        private static Sprite EnsureArcGaugeSprite(string path, float innerR, float outerR, bool withTicks)
+        {
+            if (!File.Exists(path))
+            {
+                const int size = 256;
+                Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                Color[] px = new Color[size * size];
+                Vector2 center = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
+                float maxR = size * 0.5f;
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float d = Vector2.Distance(new Vector2(x, y), center) / maxR;
+                        float edgeIn = Mathf.Clamp01((d - innerR) / 0.025f);
+                        float edgeOut = Mathf.Clamp01((outerR - d) / 0.025f);
+                        float a = edgeIn * edgeOut;
+                        if (withTicks && a > 0.05f)
+                        {
+                            float ang = Mathf.Atan2(y - center.y, x - center.x) * Mathf.Rad2Deg;
+                            float mod = Mathf.Abs(Mathf.Repeat(ang + 180f, 22.5f) - 11.25f);
+                            if (mod > 9.6f && d < innerR + 0.06f) a *= 0.45f;
+                        }
+                        px[y * size + x] = new Color(1f, 1f, 1f, a);
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+            TextureImporter imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp != null && imp.textureType != TextureImporterType.Sprite)
+            {
+                imp.textureType = TextureImporterType.Sprite;
+                imp.alphaIsTransparency = true;
+                imp.mipmapEnabled = false;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        private static Sprite EnsureCalloutPillSprite(string path)
+        {
+            if (!File.Exists(path))
+            {
+                const int w = 128, h = 48;
+                Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                Color[] px = new Color[w * h];
+                for (int y = 0; y < h; y++)
+                {
+                    float ny = y / (float)(h - 1);
+                    float skew = (ny - 0.5f) * 14f;
+                    for (int x = 0; x < w; x++)
+                    {
+                        float sx = x - skew;
+                        if (sx < 4f || sx > w - 4f) { px[y * w + x] = Color.clear; continue; }
+                        bool leftAccent = sx < 11f;
+                        float a = (y < 2 || y >= h - 2) ? 0.5f : (leftAccent ? 1.0f : 0.72f);
+                        px[y * w + x] = leftAccent ? new Color(1f, 1f, 1f, a) : new Color(0.05f, 0.09f, 0.16f, a);
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+            TextureImporter imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp != null && imp.textureType != TextureImporterType.Sprite)
+            {
+                imp.textureType = TextureImporterType.Sprite;
+                imp.alphaIsTransparency = true;
+                imp.mipmapEnabled = false;
+                imp.spriteBorder = new Vector4(16f, 8f, 16f, 8f);
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
         }
 
         private static void ConfigureAsNormalMap(string path)

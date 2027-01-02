@@ -135,9 +135,11 @@ namespace RidersMobile.UI
                 {
                     int flips = trickSystem.CompletedFlips;
                     int spins = trickSystem.CompletedSpins;
+                    float jumpM = NearMissFlowController.Instance != null ? NearMissFlowController.Instance.CurrentAirJumpMeters : 0f;
+                    string distTag = jumpM >= 5f ? $"  •  JUMP {jumpM:0.0}m" : string.Empty;
                     trickText.text = flips > 0 || spins > 0
-                        ? $"AIR {trickSystem.AirTime:0.0}s  |  FLIPS: {flips}  |  SPINS: {spins}"
-                        : $"AIRTIME  {trickSystem.AirTime:0.0}s";
+                        ? $"AIR {trickSystem.AirTime:0.0}s{distTag}  |  FLIPS: {flips}  |  SPINS: {spins}"
+                        : $"AIRTIME  {trickSystem.AirTime:0.0}s{distTag}";
                 }
                 else
                 {

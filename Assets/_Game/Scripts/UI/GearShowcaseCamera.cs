@@ -181,6 +181,21 @@ namespace RidersMobile.UI
             return focusedGear == GearType.Hoverboard ? hoverboardFocusPoint : bikeFocusPoint;
         }
 
+        private float punchZoomOffset;
+
+        public void NotifyShowroomPunch()
+        {
+            punchZoomOffset = -0.38f;
+        }
+
+        public void ApplyLiveryToShowroom(int liveryIndex)
+        {
+            if (bikeShowcaseRig != null) CareerProgressionManager.ApplyLiveryToRig(bikeShowcaseRig, liveryIndex);
+            if (hoverShowcaseRig != null) CareerProgressionManager.ApplyLiveryToRig(hoverShowcaseRig, liveryIndex);
+            if (motoShowcaseRig != null) CareerProgressionManager.ApplyLiveryToRig(motoShowcaseRig, liveryIndex);
+            if (atvShowcaseRig != null) CareerProgressionManager.ApplyLiveryToRig(atvShowcaseRig, liveryIndex);
+        }
+
         private void LateUpdate()
         {
             HandlePointerDrag();
@@ -195,8 +210,9 @@ namespace RidersMobile.UI
             Transform focus = GetCurrentFocusTransform();
             if (focus != null)
             {
+                punchZoomOffset = Mathf.Lerp(punchZoomOffset, 0f, Mathf.Clamp01(Time.unscaledDeltaTime * 4.5f));
                 smoothedFocusPos = Vector3.Lerp(smoothedFocusPos, focus.position, Mathf.Clamp01(Time.unscaledDeltaTime * focusLerpSpeed));
-                Vector3 desiredPos = smoothedFocusPos + cameraOffset;
+                Vector3 desiredPos = smoothedFocusPos + cameraOffset + new Vector3(0f, 0f, punchZoomOffset);
                 transform.position = Vector3.Lerp(transform.position, desiredPos, Mathf.Clamp01(Time.unscaledDeltaTime * focusLerpSpeed));
                 transform.LookAt(smoothedFocusPos + Vector3.up * 0.15f);
             }

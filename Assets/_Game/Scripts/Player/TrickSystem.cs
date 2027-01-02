@@ -294,11 +294,20 @@ namespace RidersMobile.Player
                 }
 
                 OnTrickLanded?.Invoke(flips, spins, landingAirTime, bonus);
+                if (flips + spins > 0 || whippedPeak >= 28f)
+                {
+                    CareerProgressionManager.Instance?.ReportFlipOrWhip(Mathf.Max(1, flips + spins));
+                }
                 if (whippedPeak >= 36f)
                 {
                     OnStyleBonus?.Invoke("STYLISH MOTO WHIP", 350);
                 }
             }
+        }
+
+        public void NotifyExternalStyleBonus(string label, int points)
+        {
+            OnStyleBonus?.Invoke(label, points);
         }
 
         private void OnCollisionEnter(Collision collision)

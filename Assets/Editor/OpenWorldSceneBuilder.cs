@@ -65,9 +65,9 @@ namespace RidersMobile.Editor
             // Ensure base PlayerRig prefab, AppIcon, and Android 13 PlayerSettings are built first
             PrototypeSceneBuilder.BuildPrototypeScene();
 
-            // Explicitly enforce v0.9.0 / versionCode 10
-            PlayerSettings.bundleVersion = "0.9.0";
-            PlayerSettings.Android.bundleVersionCode = 10;
+            // Explicitly enforce v1.0.0 / versionCode 11
+            PlayerSettings.bundleVersion = "1.0.0";
+            PlayerSettings.Android.bundleVersionCode = 11;
 
             // Wire rigged GLB bike, +Z hoverboard, animated rider_character & environment prefabs
             RidersMobile.EditorTools.GlbRiderSetup.Setup();
@@ -249,7 +249,7 @@ namespace RidersMobile.Editor
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            Debug.Log($"[OpenWorldSceneBuilder] Built v0.9.0 Pro Studio Edition: Lofted Moto/ATV, 3D Snow/Mud Deformation, Cloud Weather, GoPro Cam, Wheelies/Whips, AI Rivals & Alpine Landmarks ({buildScenes.Count} scenes).");
+            Debug.Log($"[OpenWorldSceneBuilder] Built v1.0.0 Flagship Edition: Real Field Audio, Radial Speedo/Compass HUD, Flow State, Mass Rush Mode, Flare Gates & Career Liveries ({buildScenes.Count} scenes).");
         }
 
         private static MapWorldDefinition BuildBiomeChunks(
@@ -294,6 +294,7 @@ namespace RidersMobile.Editor
 
                 PlaceBiomePropsOnTerrain("UpperProps", root.transform, zStart + 14f, zEnd - 10f, 15f, biome, vfxAssets.contactShadowMat, seedOffset: 10);
                 RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildSummitLodge(root.transform, biome.mapId);
+                RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildRidgeFlareGate(root.transform, biome.mapId, -10.5f, 88f, vfxAssets.vfxAlphaMat);
                 if (biome.mapId != MapId.RedCanyon)
                 {
                     RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildGondolaLiftLine(root.transform, biome.mapId, zStart, zEnd);
@@ -329,6 +330,7 @@ namespace RidersMobile.Editor
 
                 PlaceBiomePropsOnTerrain("MidProps", root.transform, ProceduralBiomeTerrain.Cliff1LandZ + 10f, zEnd - 10f, 16f, biome, vfxAssets.contactShadowMat, seedOffset: 40);
                 RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildBiomeTowerLandmark(root.transform, biome.mapId);
+                RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildRidgeFlareGate(root.transform, biome.mapId, 11.0f, 296f, vfxAssets.vfxAlphaMat);
                 if (biome.mapId != MapId.RedCanyon)
                 {
                     RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildGondolaLiftLine(root.transform, biome.mapId, zStart, zEnd);
@@ -368,6 +370,7 @@ namespace RidersMobile.Editor
 
                 CreateBiomeLandmarkArch(root.transform, lipPos + new Vector3(0f, -6f, 20f), biome);
                 PlaceBiomePropsOnTerrain("FlowProps", root.transform, ProceduralBiomeTerrain.Cliff2LandZ + 12f, zEnd - 14f, 24f, biome, vfxAssets.contactShadowMat, seedOffset: 70);
+                RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildRidgeFlareGate(root.transform, biome.mapId, -11.0f, 496f, vfxAssets.vfxAlphaMat);
 
                 Material beamMat2 = GetBiomeVolumetricMat(biome.mapId, vfxAssets);
                 PlaceVolumetricSunBeams(root.transform, biome, ProceduralBiomeTerrain.Cliff2LipZ + 20f, beamMat2, count: 3);
@@ -400,6 +403,7 @@ namespace RidersMobile.Editor
                 PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_7_FINISH", root.transform, 706f, 36f, 7, false, true, matCheckpoint);
 
                 PlaceBiomePropsOnTerrain("ValleyProps", root.transform, zStart + 20f, zEnd - 18f, 28f, biome, vfxAssets.contactShadowMat, seedOffset: 100);
+                RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildRidgeFlareGate(root.transform, biome.mapId, 10.5f, 658f, vfxAssets.vfxAlphaMat);
 
                 // Finish bowl planar reflective showcase patch
                 Material bowlReflMat = biome.mapId == MapId.AlpinePeaks
@@ -582,6 +586,19 @@ namespace RidersMobile.Editor
             }
             trickSystem.Configure(playerRb, gearSwitcher, actionCam);
 
+            // Near-Miss Adrenaline / Flow State 2X + Live Jump Distance Record Tracker
+            NearMissFlowController flowCtrl = playerRig.GetComponent<NearMissFlowController>();
+            if (flowCtrl == null) flowCtrl = playerRig.AddComponent<NearMissFlowController>();
+            flowCtrl.Configure(playerRb, gearSwitcher, trickSystem);
+
+            // Add 3D Spatial Mountain Creek emitter in Pine Valley & Alpine streams
+            GameObject creekHost = new GameObject("SpatialAudio_MountainCreek");
+            creekHost.transform.SetParent(null);
+            creekHost.transform.position = new Vector3(0f, coreSpawnSurf.y - 4f, 488f);
+            creekHost.AddComponent<AudioSource>();
+            var creekEmitter = creekHost.AddComponent<RidersMobile.Audio.WorldSpatialAudioEmitter>();
+            creekEmitter.Configure(RidersMobile.Audio.SpatialEmitterKind.CreekWater, volume: 0.62f, maxDist: 75f, doppler: 0.2f);
+
             // WorldStreamer & CheckpointSystem
             GameObject systemsGo = new GameObject("WorldSystems");
             WorldStreamer streamer = systemsGo.AddComponent<WorldStreamer>();
@@ -749,17 +766,49 @@ namespace RidersMobile.Editor
                 22, TextAnchor.MiddleLeft, new Color(1f, 0.56f, 0.14f, 1f),
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(246f, -128f), new Vector2(440f, 32f));
 
-            // Top-Center: Mode Timer + Live Trick Combo + Fill Bar + Banners
+            // Top-Center: 360° Horizon Compass Ribbon + Mode/Rank Timer + Live Trick Combo + Fill Bar + Banners
+            GameObject compassBg = CreateUiPanel("CompassBarBG", hudRoot,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -14f), new Vector2(468f, 36f), new Color(0.03f, 0.06f, 0.12f, 0.66f));
+            compassBg.GetComponent<Image>().raycastTarget = false;
+            if (s_BevelButtonSprite != null) { compassBg.GetComponent<Image>().sprite = s_BevelButtonSprite; compassBg.GetComponent<Image>().type = Image.Type.Sliced; }
+            Text compassHeading = CreateUiText("CompassHeadingText", compassBg.transform, uiFont, "NW  •  <b>N 000°</b>  •  NE",
+                17, TextAnchor.MiddleCenter, new Color(0.92f, 0.96f, 1f, 0.95f),
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            compassHeading.supportRichText = true;
+
+            GameObject cpPipGo = CreateUiPanel("CompassPip_Checkpoint", compassBg.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -18f), new Vector2(72f, 20f), new Color(0.06f, 0.68f, 0.92f, 0.90f));
+            cpPipGo.GetComponent<Image>().raycastTarget = false;
+            Text cpPipLbl = CreateUiText("Lbl", cpPipGo.transform, uiFont, "◆ 0m", 13, TextAnchor.MiddleCenter, Color.white,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            GameObject flarePipGo = CreateUiPanel("CompassPip_Flare", compassBg.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -18f), new Vector2(14f, 14f), new Color(1.00f, 0.36f, 0.12f, 0.95f));
+            flarePipGo.GetComponent<Image>().raycastTarget = false;
+
+            GameObject rivalPipGo = CreateUiPanel("CompassPip_Rival", compassBg.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -18f), new Vector2(12f, 12f), new Color(1.00f, 0.22f, 0.22f, 0.95f));
+            rivalPipGo.GetComponent<Image>().raycastTarget = false;
+
+            CompassBarHUD compassHud = compassBg.AddComponent<CompassBarHUD>();
+            compassHud.Configure(mainCam, compassHeading,
+                cpPipGo.GetComponent<RectTransform>(), cpPipLbl,
+                flarePipGo.GetComponent<RectTransform>(), rivalPipGo.GetComponent<RectTransform>());
+
             Text modeTimerText = CreateUiText("ModeTimerText", hudRoot, uiFont, "FREE-ROAM  |  CP 0/8",
-                24, TextAnchor.MiddleCenter, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -44f), new Vector2(680f, 36f));
+                22, TextAnchor.MiddleCenter, Color.white,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -72f), new Vector2(760f, 32f));
             Text comboText = CreateUiText("ComboText", hudRoot, uiFont, string.Empty,
                 32, TextAnchor.MiddleCenter, new Color(1f, 0.90f, 0.22f, 1f),
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -92f), new Vector2(720f, 44f));
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -110f), new Vector2(720f, 44f));
 
             GameObject fillBg = CreateUiPanel("ComboBarBG", hudRoot,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -126f), new Vector2(320f, 10f), new Color(0f, 0f, 0f, 0.35f));
+                new Vector2(0f, -142f), new Vector2(320f, 10f), new Color(0f, 0f, 0f, 0.35f));
             fillBg.GetComponent<Image>().raycastTarget = false;
             GameObject fillGo = CreateUiPanel("ComboBarFill", fillBg.transform,
                 Vector2.zero, Vector2.one, new Vector2(0f, 0.5f),
@@ -772,27 +821,79 @@ namespace RidersMobile.Editor
 
             Text statusBannerText = CreateUiText("StatusBannerText", hudRoot, uiFont, string.Empty,
                 30, TextAnchor.MiddleCenter, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -166f), new Vector2(880f, 44f));
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -178f), new Vector2(880f, 44f));
             Text trickText = CreateUiText("TrickAirText", hudRoot, uiFont, string.Empty,
                 24, TextAnchor.MiddleCenter, new Color(1f, 0.92f, 0.28f, 1f),
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -206f), new Vector2(720f, 36f));
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -216f), new Vector2(760f, 36f));
 
-            // Top-Right frosted pill backing so KM/H and SCORE always read crisply over bright snow & HDR sun
-            GameObject speedPill = CreateUiPanel("TopRightGlassPill", hudRoot,
+            // Top-Right Flagship 270° Radial Speedometer + Adrenaline Flow Ring + Adjacent Score Pill
+            GameObject dialRoot = CreateUiPanel("RadialSpeedoDial", hudRoot,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                new Vector2(-104f, -104f), new Vector2(174f, 174f), new Color(0.03f, 0.06f, 0.12f, 0.68f));
+            if (vfxAssets.circleButtonSprite != null) dialRoot.GetComponent<Image>().sprite = vfxAssets.circleButtonSprite;
+            dialRoot.GetComponent<Image>().raycastTarget = false;
+
+            // Adrenaline / Flow 2X outer arc
+            GameObject adrTrack = CreateUiPanel("AdrenalineArcFill", dialRoot.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(170f, 170f), new Color(0.12f, 0.91f, 1.00f, 0.96f));
+            adrTrack.transform.localEulerAngles = new Vector3(0f, 0f, -135f);
+            Image adrArcImg = adrTrack.GetComponent<Image>();
+            if (vfxAssets.adrenalineRingSprite != null) adrArcImg.sprite = vfxAssets.adrenalineRingSprite;
+            adrArcImg.type = Image.Type.Filled;
+            adrArcImg.fillMethod = Image.FillMethod.Radial360;
+            adrArcImg.fillOrigin = (int)Image.Origin360.Bottom;
+            adrArcImg.fillClockwise = true;
+            adrArcImg.fillAmount = 0f;
+            adrArcImg.raycastTarget = false;
+
+            // Main 270° Speedometer arc
+            GameObject spdTrack = CreateUiPanel("SpeedArcFill", dialRoot.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(158f, 158f), new Color(0.92f, 0.96f, 1f, 1f));
+            spdTrack.transform.localEulerAngles = new Vector3(0f, 0f, -135f);
+            Image spdArcImg = spdTrack.GetComponent<Image>();
+            if (vfxAssets.speedoArcSprite != null) spdArcImg.sprite = vfxAssets.speedoArcSprite;
+            spdArcImg.type = Image.Type.Filled;
+            spdArcImg.fillMethod = Image.FillMethod.Radial360;
+            spdArcImg.fillOrigin = (int)Image.Origin360.Bottom;
+            spdArcImg.fillClockwise = true;
+            spdArcImg.fillAmount = 0.05f;
+            spdArcImg.raycastTarget = false;
+
+            Text speedValueDial = CreateUiText("SpeedDialValue", dialRoot.transform, uiFont, "000",
+                46, TextAnchor.MiddleCenter, Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(126f, 56f));
+            CreateUiText("SpeedDialUnit", dialRoot.transform, uiFont, "KM/H",
+                14, TextAnchor.MiddleCenter, new Color(0.76f, 0.86f, 0.96f, 0.85f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -24f), new Vector2(96f, 20f));
+            Text vehBadge = CreateUiText("VehicleBadge", dialRoot.transform, uiFont, "MOTO 450",
+                14, TextAnchor.MiddleCenter, new Color(1.00f, 0.56f, 0.16f, 0.95f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -48f), new Vector2(110f, 20f));
+            Text flowBadge = CreateUiText("Flow2XBadge", dialRoot.transform, uiFont, "FLOW 2X!",
+                16, TextAnchor.MiddleCenter, new Color(1.00f, 0.86f, 0.18f, 1f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -94f), new Vector2(130f, 24f));
+            flowBadge.gameObject.SetActive(false);
+
+            SpeedometerArcHUD speedoHud = dialRoot.AddComponent<SpeedometerArcHUD>();
+            speedoHud.Configure(playerRb, gearSwitcher, spdArcImg, adrArcImg, speedValueDial, vehBadge, flowBadge);
+
+            // Compact score pill tucked cleanly to the left of the radial dial
+            GameObject scorePill = CreateUiPanel("TopRightScorePill", hudRoot,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-16f, -18f), new Vector2(368f, 134f), new Color(0.03f, 0.06f, 0.12f, 0.52f));
-            speedPill.GetComponent<Image>().raycastTarget = false;
-            if (s_BevelButtonSprite != null) { speedPill.GetComponent<Image>().sprite = s_BevelButtonSprite; speedPill.GetComponent<Image>().type = Image.Type.Sliced; }
+                new Vector2(-202f, -24f), new Vector2(268f, 94f), new Color(0.03f, 0.06f, 0.12f, 0.54f));
+            scorePill.GetComponent<Image>().raycastTarget = false;
+            if (s_BevelButtonSprite != null) { scorePill.GetComponent<Image>().sprite = s_BevelButtonSprite; scorePill.GetComponent<Image>().type = Image.Type.Sliced; }
 
-            Text speedText = CreateUiText("SpeedText", hudRoot, uiFont, "000 <size=22>KM/H</size>",
-                46, TextAnchor.MiddleRight, Color.white,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-190f, -50f), new Vector2(320f, 60f));
-            Text scoreText = CreateUiText("ScoreText", hudRoot, uiFont, "SCORE  0",
-                26, TextAnchor.MiddleRight, new Color(0.28f, 1f, 0.56f, 1f),
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-195f, -96f), new Vector2(330f, 38f));
-            Text bestRunText = CreateUiText("BestRunText", hudRoot, uiFont, "BEST: 0  |  MAX: 1x",
-                19, TextAnchor.MiddleRight, new Color(0.92f, 0.94f, 0.98f, 0.86f),
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-210f, -128f), new Vector2(360f, 32f));
+            Text speedText = CreateUiText("SpeedText_HiddenLegacy", hudRoot, uiFont, string.Empty,
+                1, TextAnchor.MiddleRight, new Color(1f, 1f, 1f, 0f),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-999f, 999f), new Vector2(1f, 1f));
+            Text scoreText = CreateUiText("ScoreText", scorePill.transform, uiFont, "SCORE  0",
+                24, TextAnchor.MiddleRight, new Color(0.28f, 1f, 0.56f, 1f),
+                new Vector2(0f, 0.5f), new Vector2(1f, 1f), new Vector2(-14f, 0f), new Vector2(-14f, 0f));
+            Text bestRunText = CreateUiText("BestRunText", scorePill.transform, uiFont, "BEST: 0  |  MAX: 1x",
+                16, TextAnchor.MiddleRight, new Color(0.92f, 0.94f, 0.98f, 0.86f),
+                new Vector2(0f, 0f), new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(-14f, 0f));
 
             gameplayHud.Configure(playerRb, gearSwitcher, trickSystem, speedText, gearText, trickText, statusBannerText);
             scoreHud.Configure(
@@ -1051,8 +1152,8 @@ namespace RidersMobile.Editor
             CreateUiText("GameTitle", panel.transform, uiFont, "RIDERS MOBILE",
                 52, TextAnchor.MiddleLeft, Color.white,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(36f, -66f), new Vector2(-72f, 64f));
-            CreateUiText("Subtitle", panel.transform, uiFont, "OPEN-WORLD DOWNHILL  •  BIKE & HOVERBOARD",
-                18, TextAnchor.MiddleLeft, new Color(0.24f, 0.90f, 1f, 1f),
+            CreateUiText("Subtitle", panel.transform, uiFont, "EXTREME OPEN-WORLD FREERIDE  •  4 VEHICLES  •  MASS RUSH",
+                16, TextAnchor.MiddleLeft, new Color(0.24f, 0.90f, 1f, 1f),
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(36f, -110f), new Vector2(-72f, 28f));
 
             // Map Selector
@@ -1084,11 +1185,14 @@ namespace RidersMobile.Editor
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(36f, -358f), new Vector2(-72f, 26f));
 
             Button freeBtn = CreateStandardButton("Btn_FreeRoam", "FREE-ROAM", uiFont, panel.transform,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(174f, -406f), new Vector2(276f, 54f),
-                new Color(0.14f, 0.80f, 1.00f, 0.95f), 21);
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(126f, -406f), new Vector2(178f, 54f),
+                new Color(0.14f, 0.80f, 1.00f, 0.95f), 19);
             Button trialBtn = CreateStandardButton("Btn_TimeTrial", "TIME-TRIAL", uiFont, panel.transform,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(466f, -406f), new Vector2(276f, 54f),
-                new Color(0.10f, 0.14f, 0.22f, 0.85f), 21);
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(320f, -406f), new Vector2(178f, 54f),
+                new Color(0.10f, 0.14f, 0.22f, 0.85f), 19);
+            Button massRushBtn = CreateStandardButton("Btn_MassRush", "MASS RUSH", uiFont, panel.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(514f, -406f), new Vector2(178f, 54f),
+                new Color(0.10f, 0.14f, 0.22f, 0.85f), 19);
 
             Text modeDescText = CreateUiText("ModeDesc", panel.transform, uiFont, "",
                 17, TextAnchor.MiddleLeft, new Color(0.84f, 0.90f, 0.96f, 0.86f),
@@ -1128,6 +1232,59 @@ namespace RidersMobile.Editor
                 new Vector2(568f, 78f), new Color(0.16f, 0.86f, 0.42f, 0.96f), 32);
             Text playLabel = playBtn.GetComponentInChildren<Text>();
 
+            // Top-Right Career Rank & Active Mountain Contracts Card (below Btn_Settings)
+            GameObject careerCard = CreateUiPanel("CareerCard", menuSafe.transform,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-34f, -92f), new Vector2(420f, 178f), new Color(0.04f, 0.07f, 0.13f, 0.78f));
+            if (s_BevelButtonSprite != null) { careerCard.GetComponent<Image>().sprite = s_BevelButtonSprite; careerCard.GetComponent<Image>().type = Image.Type.Sliced; }
+            Text careerRankText = CreateUiText("CareerRankText", careerCard.transform, uiFont, "LVL 1  —  ROOKIE  (0 XP)",
+                18, TextAnchor.MiddleLeft, new Color(1f, 0.88f, 0.24f, 1f),
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -24f), new Vector2(-36f, 26f));
+            GameObject xpBg = CreateUiPanel("CareerXpBG", careerCard.transform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -46f), new Vector2(-36f, 10f), new Color(0.12f, 0.18f, 0.28f, 1f));
+            GameObject xpFillGo = CreateUiPanel("CareerXpFill", xpBg.transform,
+                Vector2.zero, Vector2.one, new Vector2(0f, 0.5f),
+                Vector2.zero, Vector2.zero, new Color(0.14f, 0.88f, 1f, 1f));
+            Image careerXpFill = xpFillGo.GetComponent<Image>();
+            careerXpFill.type = Image.Type.Filled;
+            careerXpFill.fillMethod = Image.FillMethod.Horizontal;
+            careerXpFill.fillAmount = 0.05f;
+            CreateUiText("ContractsHeader", careerCard.transform, uiFont, "ACTIVE MOUNTAIN CONTRACTS",
+                14, TextAnchor.MiddleLeft, new Color(0.72f, 0.86f, 1f, 0.85f),
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -72f), new Vector2(-36f, 20f));
+            Text contractsText = CreateUiText("ContractsText", careerCard.transform, uiFont,
+                "• 5 TREE/RIVAL SKIMS (0/5) +350XP\n• CLEAR A 38m JUMP (0/38m) +400XP\n• HOLD 3s WHEELIE (0/3) +320XP",
+                15, TextAnchor.UpperLeft, new Color(0.92f, 0.96f, 1f, 0.92f),
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(18f, -54f), new Vector2(-36f, -108f));
+            contractsText.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            // Bottom-Right 5-Swatch Pro Livery Picker (directly above VehicleSpecCard)
+            GameObject liveryCard = CreateUiPanel("LiveryPickerCard", menuSafe.transform,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-34f, 258f), new Vector2(360f, 82f), new Color(0.04f, 0.07f, 0.13f, 0.78f));
+            if (s_BevelButtonSprite != null) { liveryCard.GetComponent<Image>().sprite = s_BevelButtonSprite; liveryCard.GetComponent<Image>().type = Image.Type.Sliced; }
+            Text liveryNameText = CreateUiText("LiveryNameText", liveryCard.transform, uiFont, "LIVERY: RED BULL CRIMSON",
+                14, TextAnchor.MiddleLeft, Color.white,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, -18f), new Vector2(-36f, 20f));
+            Button[] swatchBtns = new Button[CareerProgressionManager.Liveries.Length];
+            Image[] swatchRings = new Image[CareerProgressionManager.Liveries.Length];
+            for (int li = 0; li < CareerProgressionManager.Liveries.Length; li++)
+            {
+                float sx = 46f + li * 66f;
+                GameObject ringGo = CreateUiPanel($"LiveryRing_{li}", liveryCard.transform,
+                    new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0.5f, 0.5f),
+                    new Vector2(sx, 28f), new Vector2(46f, 46f), li == 0 ? new Color(1f, 0.88f, 0.22f, 1f) : new Color(1f, 1f, 1f, 0.35f));
+                if (vfxAssets.circleButtonSprite != null) ringGo.GetComponent<Image>().sprite = vfxAssets.circleButtonSprite;
+                swatchRings[li] = ringGo.GetComponent<Image>();
+
+                Button swBtn = CreateStandardButton($"Btn_Livery_{li}", li == 0 ? string.Empty : $"L{CareerProgressionManager.Liveries[li].unlockLevel}",
+                    uiFont, ringGo.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, new Vector2(36f, 36f), CareerProgressionManager.Liveries[li].primary, 12);
+                if (vfxAssets.circleButtonSprite != null) swBtn.GetComponent<Image>().sprite = vfxAssets.circleButtonSprite;
+                swatchBtns[li] = swBtn;
+            }
+
             // Bottom-Right Sleek Animated Vehicle Spec Bars Card
             GameObject specCard = CreateUiPanel("VehicleSpecCard", menuSafe.transform,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
@@ -1161,6 +1318,10 @@ namespace RidersMobile.Editor
                 motoBtn, motoBtn.GetComponent<Image>(),
                 atvBtn, atvBtn.GetComponent<Image>(),
                 specTitle, spdFill, gripFill, airFill, suspFill);
+            controller.ConfigureShowroomV100(
+                massRushBtn, massRushBtn.GetComponent<Image>(),
+                careerRankText, careerXpFill, contractsText,
+                liveryNameText, swatchBtns, swatchRings);
 
             AttachCinemaSunFlareOverlay(canvasGo.transform, cam, keyLight, vfxAssets);
 

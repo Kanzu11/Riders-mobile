@@ -12,7 +12,8 @@ namespace RidersMobile.Player
     public enum GameMode
     {
         FreeRoam = 0,
-        TimeTrial = 1
+        TimeTrial = 1,
+        MassRush = 2
     }
 
     public static class GameSessionConfig
@@ -82,7 +83,7 @@ namespace RidersMobile.Player
             }
 
             selectedMap = (MapId)Mathf.Clamp(PlayerPrefs.GetInt(PrefSelectedMap, 0), 0, 2);
-            selectedMode = (GameMode)Mathf.Clamp(PlayerPrefs.GetInt(PrefSelectedMode, 0), 0, 1);
+            selectedMode = (GameMode)Mathf.Clamp(PlayerPrefs.GetInt(PrefSelectedMode, 0), 0, 2);
             selectedStartingGear = (GearType)Mathf.Clamp(PlayerPrefs.GetInt(PrefSelectedGear, (int)GearType.DirtMoto), 0, 3);
             initialized = true;
         }
@@ -111,7 +112,12 @@ namespace RidersMobile.Player
 
         public static string GetModeDisplayName(GameMode mode)
         {
-            return mode == GameMode.TimeTrial ? "TIME-TRIAL" : "FREE-ROAM";
+            switch (mode)
+            {
+                case GameMode.TimeTrial: return "TIME-TRIAL";
+                case GameMode.MassRush: return "MASS RUSH";
+                default: return "FREE-ROAM";
+            }
         }
 
         public static string GetGearDisplayName(GearType gear)

@@ -11,6 +11,8 @@ namespace RidersMobile.World
     /// </summary>
     public class DenseWorldFoliageRenderer : MonoBehaviour
     {
+        public static DenseWorldFoliageRenderer Instance { get; private set; }
+
         private const int MaxBatch = 1023;
         private const float CellSnapMeters = 16f;
 
@@ -67,12 +69,59 @@ namespace RidersMobile.World
 
         private void Awake()
         {
+            Instance = this;
             if (worldStreamer == null) worldStreamer = FindFirstObjectByType<WorldStreamer>();
             if (playerTransform == null)
             {
                 GearSwitcher gs = FindFirstObjectByType<GearSwitcher>();
                 if (gs != null) playerTransform = gs.transform;
             }
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        /// <summary>Zero-PhysX near-miss proximity check against GPU-instanced trees and boulders.</summary>
+        public bool TryCheckNearTreeOrRock(Vector3 playerPos, float radius, out Vector3 obstaclePos, out bool isTree)
+        {
+            float rSqr = radius * radius;
+            if (activeBiome != MapId.RedCanyon)
+            {
+                for (int i = 0; i < treeCount; i++)
+                {
+                    Vector3 tp = new Vector3(treeMatrices[i].m03, treeMatrices[i].m13, treeMatrices[i].m23);
+                    float dx = tp.x - playerPos.x;
+                    float dz = tp.z - playerPos.z;
+                    float dy = Mathf.Abs(tp.y - playerPos.y);
+                    if (dy < 6.0f && (dx * dx + dz * dz) <= rSqr)
+                    {
+                        obstaclePos = tp;
+                        isTree = true;
+                        return true;
+                    }
+                }
+            }
+
+            float rockRSqr = (radius + 0.8f) * (radius + 0.8f);
+            for (int i = 0; i < boulderCount; i++)
+            {
+                Vector3 bp = new Vector3(boulderMatrices[i].m03, boulderMatrices[i].m13, boulderMatrices[i].m23);
+                float dx = bp.x - playerPos.x;
+                float dz = bp.z - playerPos.z;
+                float dy = Mathf.Abs(bp.y - playerPos.y);
+                if (dy < 4.5f && (dx * dx + dz * dz) <= rockRSqr)
+                {
+                    obstaclePos = bp;
+                    isTree = false;
+                    return true;
+                }
+            }
+
+            obstaclePos = Vector3.zero;
+            isTree = false;
+            return false;
         }
 
         private void OnEnable()
