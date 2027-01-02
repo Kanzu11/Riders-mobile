@@ -1,15 +1,24 @@
 using RidersMobile.Vehicles;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace RidersMobile.Player
 {
     public class ActionCamera : MonoBehaviour
     {
+        public static ActionCamera Instance { get; private set; }
+
         [Header("Target References")]
         [SerializeField] private Transform target;
         [SerializeField] private Rigidbody targetRb;
         [SerializeField] private GearSwitcher gearSwitcher;
         [SerializeField] private Camera cam;
+
+        public bool IsFirstPersonGoPro { get; private set; }
+        public event System.Action<bool> OnCameraModeChanged;
+
+        private Transform riderHeadBone;
+        [SerializeField] private GameObject goProVisorOverlay;
 
         [Header("Follow Framing")]
         [SerializeField] private Vector3 groundOffset = new Vector3(0f, 2.05f, -4.6f);
@@ -51,10 +60,12 @@ namespace RidersMobile.Player
 
         private void Awake()
         {
+            if (Instance != null && Instance != this) { } else Instance = this;
             if (cam == null) cam = GetComponent<Camera>();
             if (gearSwitcher == null) gearSwitcher = FindFirstObjectByType<GearSwitcher>();
             if (target == null && gearSwitcher != null) target = gearSwitcher.transform;
             if (targetRb == null && target != null) targetRb = target.GetComponent<Rigidbody>();
+            FindRiderHeadBone();
 
             currentOffset = groundOffset;
             if (target != null)
@@ -64,6 +75,35 @@ namespace RidersMobile.Player
                 {
                     smoothedHeading = initForward;
                 }
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        public void SetGoProVisorOverlay(GameObject overlay)
+        {
+            goProVisorOverlay = overlay;
+            if (goProVisorOverlay != null) goProVisorOverlay.SetActive(IsFirstPersonGoPro);
+        }
+
+        public void ToggleCameraMode()
+        {
+            IsFirstPersonGoPro = !IsFirstPersonGoPro;
+            if (cam != null) cam.nearClipPlane = IsFirstPersonGoPro ? 0.07f : 0.30f;
+            if (goProVisorOverlay != null) goProVisorOverlay.SetActive(IsFirstPersonGoPro);
+            OnCameraModeChanged?.Invoke(IsFirstPersonGoPro);
+        }
+
+        private void FindRiderHeadBone()
+        {
+            if (target == null) return;
+            Transform[] all = target.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i].name == "Head") { riderHeadBone = all[i]; return; }
             }
         }
 
@@ -82,6 +122,12 @@ namespace RidersMobile.Player
 
         private void LateUpdate()
         {
+            Keyboard kb = Keyboard.current;
+            if (kb != null && (kb.cKey.wasPressedThisFrame || kb.vKey.wasPressedThisFrame))
+            {
+                ToggleCameraMode();
+            }
+
             if (target == null)
             {
                 return;
@@ -89,8 +135,13 @@ namespace RidersMobile.Player
 
             ArcadeVehicleBase vehicle = gearSwitcher != null ? gearSwitcher.ActiveVehicle : null;
             bool isGrounded = vehicle == null || vehicle.IsGrounded;
-
             Vector3 velocity = targetRb != null ? targetRb.linearVelocity : Vector3.zero;
+
+            if (IsFirstPersonGoPro)
+            {
+                UpdateGoProHelmetCam(isGrounded, velocity);
+                return;
+            }
             Vector3 desiredHeading = velocity.sqrMagnitude > 4f
                 ? new Vector3(velocity.x, 0f, velocity.z).normalized
                 : Vector3.ProjectOnPlane(target.forward, Vector3.up).normalized;
@@ -141,6 +192,40 @@ namespace RidersMobile.Player
             }
 
             UpdateDynamicFov(velocity.magnitude);
+        }
+
+        private void UpdateGoProHelmetCam(bool isGrounded, Vector3 velocity)
+        {
+            if (riderHeadBone == null) FindRiderHeadBone();
+            Vector3 headPos = riderHeadBone != null
+                ? riderHeadBone.position
+                : (target.position + target.up * 1.48f);
+            Vector3 mountPos = headPos + target.forward * 0.24f + target.up * 0.03f;
+            transform.position = mountPos;
+
+            // Horizon-stabilized GoPro gimbal when grounded, follows full rotation on airborne flips!
+            Vector3 fwdFlat = Vector3.ProjectOnPlane(target.forward, Vector3.up);
+            if (fwdFlat.sqrMagnitude < 0.001f) fwdFlat = target.forward;
+            Quaternion gimbalRot = Quaternion.LookRotation(fwdFlat.normalized, Vector3.up) * Quaternion.Euler(7f, 0f, 0f);
+            Quaternion airRot = target.rotation * Quaternion.Euler(6f, 0f, 0f);
+            Quaternion desiredRot = isGrounded ? gimbalRot : Quaternion.Slerp(gimbalRot, airRot, 0.72f);
+            transform.rotation = Quaternion.Slerp(transform.rotation, desiredRot, Mathf.Clamp01(Time.unscaledDeltaTime * 16f));
+
+            if (shakeTimer > 0f)
+            {
+                shakeTimer = Mathf.Max(0f, shakeTimer - Time.unscaledDeltaTime);
+                float falloff = shakeDuration > 0.001f ? shakeTimer / shakeDuration : 0f;
+                float t = Time.unscaledTime * 50f;
+                transform.position += transform.up * ((Mathf.PerlinNoise(0.31f, t) - 0.5f) * 0.14f * shakeIntensity * falloff);
+            }
+
+            if (cam != null)
+            {
+                float speedT = Mathf.Clamp01(velocity.magnitude / Mathf.Max(maxSpeedForFov, 1f));
+                float targetFov = Mathf.Lerp(78f, 92f, speedT) + fovPunchValue;
+                if (fovPunchValue > 0f) fovPunchValue = Mathf.Max(0f, fovPunchValue - fovPunchDecaySpeed * Time.unscaledDeltaTime);
+                cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, Mathf.Clamp01(Time.unscaledDeltaTime * fovSmoothSpeed));
+            }
         }
 
         private Vector3 ResolveCameraCollision(Vector3 pivot, Vector3 desiredPos)

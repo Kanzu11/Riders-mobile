@@ -351,11 +351,12 @@ namespace RidersMobile.Audio
                 natureSource.volume = Mathf.Lerp(natureSource.volume, natVol, dt * 3f);
             }
 
-            // Dynamic wind rush
+            // Dynamic wind rush (deeper & more intimate inside-helmet acoustics in 1st-Person GoPro Cam!)
             if (windSource != null)
             {
-                float targetWindVol = Mathf.Lerp(0.03f, 0.44f, speedT) * (isGrounded ? 1.0f : 1.25f);
-                float targetWindPitch = (Mathf.Lerp(0.75f, 1.48f, speedT) + (isGrounded ? 0f : 0.12f)) * slowMoPitch;
+                bool gopro = ActionCamera.Instance != null && ActionCamera.Instance.IsFirstPersonGoPro;
+                float targetWindVol = Mathf.Lerp(0.03f, 0.44f, speedT) * (isGrounded ? 1.0f : 1.25f) * (gopro ? 1.18f : 1.0f);
+                float targetWindPitch = (Mathf.Lerp(0.75f, 1.48f, speedT) + (isGrounded ? 0f : 0.12f)) * slowMoPitch * (gopro ? 0.86f : 1.0f);
                 windSource.volume = Mathf.Lerp(windSource.volume, Mathf.Clamp01(targetWindVol), dt * 6f);
                 windSource.pitch = Mathf.Lerp(windSource.pitch, targetWindPitch, dt * 6f);
             }

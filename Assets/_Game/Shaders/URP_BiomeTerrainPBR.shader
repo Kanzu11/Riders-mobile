@@ -92,6 +92,20 @@ Shader "RidersMobile/URP_BiomeTerrainPBR"
             TEXTURE2D(_TrailMap);      SAMPLER(sampler_TrailMap);
             TEXTURE2D(_TrailNormal);   SAMPLER(sampler_TrailNormal);
 
+            // Global 3D Snow/Mud Terrain Deformation & Moving Cloud Shadows / Weather
+            TEXTURE2D(_TerrainDeformMap); SAMPLER(sampler_TerrainDeformMap);
+            float _DeformWorldSize;
+            float4 _RiderWorldPos;
+            float4 _CloudWindParams; // xy = cloud UV offset, z = cloud shadow strength, w = wetness
+
+            float EvalCloudShadow(float2 xz)
+            {
+                float2 p = xz * 0.0034 + _CloudWindParams.xy;
+                float n1 = sin(p.x * 6.2831 + cos(p.y * 5.1) * 1.3) * 0.5 + 0.5;
+                float n2 = cos(p.y * 7.5 - sin(p.x * 4.3) * 1.1) * 0.5 + 0.5;
+                return smoothstep(0.42, 0.78, n1 * 0.58 + n2 * 0.42);
+            }
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -111,14 +125,27 @@ Shader "RidersMobile/URP_BiomeTerrainPBR"
             Varyings Vert(Attributes input)
             {
                 Varyings output;
-                VertexPositionInputs posInputs = GetVertexPositionInputs(input.positionOS.xyz);
-                VertexNormalInputs normInputs = GetVertexNormalInputs(input.normalOS);
+                float3 posWS = TransformObjectToWorld(input.positionOS.xyz);
 
-                output.positionCS = posInputs.positionCS;
-                output.positionWS = posInputs.positionWS;
+                // Real 3D sunken wheel/ragdoll snow & mud vertex displacement (explicit LOD 0 for GLES3/Vulkan!)
+                if (_DeformWorldSize > 1.0)
+                {
+                    float distToRider = distance(posWS.xz, _RiderWorldPos.xz);
+                    float deformFade = 1.0 - smoothstep(15.0, 22.0, distToRider);
+                    if (deformFade > 0.001)
+                    {
+                        float2 defUV = frac(posWS.xz / _DeformWorldSize);
+                        float4 def = SAMPLE_TEXTURE2D_LOD(_TerrainDeformMap, sampler_TerrainDeformMap, defUV, 0);
+                        posWS.y += (-def.r * 0.13 + def.g * 0.042) * deformFade;
+                    }
+                }
+
+                VertexNormalInputs normInputs = GetVertexNormalInputs(input.normalOS);
+                output.positionWS = posWS;
+                output.positionCS = TransformWorldToHClip(posWS);
                 output.normalWS = normInputs.normalWS;
                 output.color = input.color;
-                output.fogFactor = ComputeFogFactor(posInputs.positionCS.z);
+                output.fogFactor = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
 
@@ -219,8 +246,32 @@ Shader "RidersMobile/URP_BiomeTerrainPBR"
 
                 half3 normalWS = SafeNormalize(nGroundWS * (wPrimary + wTrail) + nCliffWS * wCliff);
 
-                // Dual-Layer Ambient Occlusion
-                half vertexAO = lerp(1.0h, saturate(input.color.a), _VertexAOStrength);
+                // Real 3D Sunken Rut Normal Perturbation, Trench AO & Weather Wetness Sheen
+                half rutAO = 1.0h;
+                if (_DeformWorldSize > 1.0)
+                {
+                    float defDist = distance(posWS.xz, _RiderWorldPos.xz);
+                    half defFade = (half)(1.0 - smoothstep(15.0, 22.0, defDist));
+                    if (defFade > 0.005h)
+                    {
+                        float2 dUV = frac(posWS.xz / _DeformWorldSize);
+                        float texStep = 1.0 / 128.0;
+                        half4 dC = SAMPLE_TEXTURE2D(_TerrainDeformMap, sampler_TerrainDeformMap, dUV);
+                        half4 dR = SAMPLE_TEXTURE2D(_TerrainDeformMap, sampler_TerrainDeformMap, dUV + float2(texStep, 0));
+                        half4 dU = SAMPLE_TEXTURE2D(_TerrainDeformMap, sampler_TerrainDeformMap, dUV + float2(0, texStep));
+                        half hC = -dC.r + dC.g * 0.35h;
+                        half hR = -dR.r + dR.g * 0.35h;
+                        half hU = -dU.r + dU.g * 0.35h;
+                        normalWS = SafeNormalize(normalWS + half3((hC - hR) * 2.4h, 0.0h, (hC - hU) * 2.4h) * defFade);
+                        rutAO = lerp(1.0h, 0.68h, dC.r * defFade);
+                        albedo = lerp(albedo, albedo * 0.72h, dC.r * defFade * 0.85h);
+                        smoothness = saturate(smoothness + dC.r * defFade * 0.24h);
+                    }
+                }
+                smoothness = saturate(smoothness + (half)_CloudWindParams.w * 0.28h * (1.0h - wCliff * 0.4h));
+
+                // Dual-Layer Ambient Occlusion + Trench AO
+                half vertexAO = lerp(1.0h, saturate(input.color.a), _VertexAOStrength) * rutAO;
                 half ssaoIndirect = 1.0h;
                 half ssaoDirect = 1.0h;
                 #if defined(_SCREEN_SPACE_OCCLUSION)
@@ -236,7 +287,8 @@ Shader "RidersMobile/URP_BiomeTerrainPBR"
                 Light mainLight = GetMainLight(shadowCoord);
                 half3 lightDirWS = mainLight.direction;
                 half NdotL = saturate(dot(normalWS, lightDirWS));
-                half lightAtten = mainLight.distanceAttenuation * mainLight.shadowAttenuation * directAO;
+                half cloudShadow = lerp(1.0h, 0.48h, (half)EvalCloudShadow(posWS.xz) * (half)_CloudWindParams.z);
+                half lightAtten = mainLight.distanceAttenuation * mainLight.shadowAttenuation * cloudShadow * directAO;
 
                 half3 f0 = half3(0.04h, 0.04h, 0.04h);
                 half3 spec = ComputeGGXSpecular(normalWS, viewDirWS, lightDirWS, smoothness, f0);

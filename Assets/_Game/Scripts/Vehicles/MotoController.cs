@@ -109,6 +109,15 @@ namespace RidersMobile.Vehicles
             SuspensionPitchDeg = Mathf.Lerp(SuspensionPitchDeg, targetPitch, 10f * Time.fixedDeltaTime);
             SuspensionOffsetY = Mathf.Lerp(SuspensionOffsetY, targetHeave, 12f * Time.fixedDeltaTime);
 
+            // Balanced rear-wheel Wheelie (Boost + Push forward/up) & front-wheel Stoppie (Brake hard at speed)!
+            float targetWheelie = 0f;
+            if (IsGrounded)
+            {
+                if (boosting && move.y > 0.35f && ForwardSpeed > 4.5f) targetWheelie = -25f;
+                else if (brakeHeld && ForwardSpeed > 8.5f) targetWheelie = 13f;
+            }
+            WheeliePitchDeg = Mathf.Lerp(WheeliePitchDeg, targetWheelie, 6.5f * Time.fixedDeltaTime);
+
             if (input != null && CanJumpNow && input.ConsumeJumpBuffer())
             {
                 Vector3 jumpDir = (GroundNormal + Vector3.up * 0.68f).normalized;
@@ -187,7 +196,7 @@ namespace RidersMobile.Vehicles
                 float targetLean = -currentSteerInput * maxVisualLeanDeg * (IsGrounded ? 1f : 0.35f);
                 visualLean = Mathf.Lerp(visualLean, targetLean, 10f * dt);
                 motoVisualRoot.localPosition = baseVisualLocalPos + new Vector3(0f, heaveSmoothed, 0f);
-                motoVisualRoot.localRotation = Quaternion.Euler(pitchSmoothed, 0f, visualLean);
+                motoVisualRoot.localRotation = Quaternion.Euler(pitchSmoothed + WheeliePitchDeg, 0f, visualLean);
             }
 
             if (steeringPivot != null)

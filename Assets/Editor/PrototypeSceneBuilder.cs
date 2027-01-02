@@ -157,8 +157,8 @@ namespace RidersMobile.Editor
         {
             PlayerSettings.companyName = "KanzuStudios";
             PlayerSettings.productName = "Riders Mobile";
-            PlayerSettings.bundleVersion = "0.8.0";
-            PlayerSettings.Android.bundleVersionCode = 9;
+            PlayerSettings.bundleVersion = "0.9.0";
+            PlayerSettings.Android.bundleVersionCode = 10;
 
             // Upgrade skinning to 4 bones & Force Anisotropic filtering across all quality tiers
             QualitySettings.skinWeights = SkinWeights.FourBones;

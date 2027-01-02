@@ -41,10 +41,14 @@ namespace RidersMobile.Player
         public float AirTime { get; private set; }
         public int CompletedFlips { get; private set; }
         public int CompletedSpins { get; private set; }
+        public float CurrentWhipAngleDeg { get; private set; }
 
         public event Action<int, int, float, float> OnTrickLanded;
+        public event Action<string, int> OnStyleBonus;
         public event Action<string> OnWipeout;
         public event Action OnSummitReset;
+
+        private float peakWhipAbsDeg;
 
         private Vector3 summitSpawnPos;
         private Quaternion summitSpawnRot;
@@ -165,6 +169,8 @@ namespace RidersMobile.Player
                     CompletedSpins = 0;
                     accumulatedPitchDeg = 0f;
                     accumulatedYawDeg = 0f;
+                    peakWhipAbsDeg = 0f;
+                    CurrentWhipAngleDeg = 0f;
                     peakAirY = transform.position.y;
                     peakDownwardVel = 0f;
                     previousRotation = transform.rotation;
@@ -186,6 +192,12 @@ namespace RidersMobile.Player
             MobileInputManager input = MobileInputManager.Instance;
             Vector2 move = input != null ? input.MoveInput : Vector2.zero;
             bool tuck = input != null && input.JumpHeld;
+            bool boosting = input != null && input.BoostHeld;
+
+            // Stylish mid-air Moto Whip / Tabletop (Boost + Left/Right)
+            float targetWhip = (boosting && Mathf.Abs(move.x) > 0.25f) ? (move.x * 58f) : 0f;
+            CurrentWhipAngleDeg = Mathf.Lerp(CurrentWhipAngleDeg, targetWhip, 7.5f * Time.fixedDeltaTime);
+            peakWhipAbsDeg = Mathf.Max(peakWhipAbsDeg, Mathf.Abs(CurrentWhipAngleDeg));
 
             if (move.sqrMagnitude > 0.01f)
             {
@@ -233,12 +245,15 @@ namespace RidersMobile.Player
             int flips = CompletedFlips;
             int spins = CompletedSpins;
 
+            float whippedPeak = peakWhipAbsDeg;
             IsAirborne = false;
             AirTime = 0f;
             CompletedFlips = 0;
             CompletedSpins = 0;
             accumulatedPitchDeg = 0f;
             accumulatedYawDeg = 0f;
+            CurrentWhipAngleDeg = 0f;
+            peakWhipAbsDeg = 0f;
             peakDownwardVel = 0f;
 
             float tiltAngle = Vector3.Angle(transform.up, vehicle.GroundNormal);
@@ -279,6 +294,10 @@ namespace RidersMobile.Player
                 }
 
                 OnTrickLanded?.Invoke(flips, spins, landingAirTime, bonus);
+                if (whippedPeak >= 36f)
+                {
+                    OnStyleBonus?.Invoke("STYLISH MOTO WHIP", 350);
+                }
             }
         }
 

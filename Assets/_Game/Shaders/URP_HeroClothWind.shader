@@ -16,6 +16,8 @@ Shader "RidersMobile/URP_HeroClothWind"
         _ClothWrinkleStrength ("Dynamic Wrinkle Normal Strength", Range(0, 1.5)) = 0.65
         _RiderWindDirOS ("Wind Dir OS", Vector) = (0, 0, -1, 0)
         _RiderWindStrength ("Wind Strength", Range(0, 2)) = 0.35
+        _GrimeAmount ("Mud/Snow/Dust Buildup", Range(0, 1)) = 0.0
+        _GrimeColor ("Grime Color", Color) = (0.90, 0.94, 0.99, 1.0)
     }
 
     SubShader
@@ -36,6 +38,7 @@ Shader "RidersMobile/URP_HeroClothWind"
             half4 _BaseColor;
             half4 _VelvetRimColor;
             half4 _RiderWindDirOS;
+            half4 _GrimeColor;
             half _BumpScale;
             half _Metallic;
             half _Smoothness;
@@ -44,6 +47,7 @@ Shader "RidersMobile/URP_HeroClothWind"
             float _ClothWaveFreq;
             half _ClothWrinkleStrength;
             half _RiderWindStrength;
+            half _GrimeAmount;
         CBUFFER_END
 
         float ComputeClothMask(float3 posOS)
@@ -124,7 +128,7 @@ Shader "RidersMobile/URP_HeroClothWind"
                 float4 tangentWS  : TEXCOORD2;
                 float2 uv         : TEXCOORD3;
                 float  fogFactor  : TEXCOORD4;
-                half2  clothData  : TEXCOORD5; // x = wrinkleSlope, y = clothMask
+                half3  clothData  : TEXCOORD5; // x = wrinkleSlope, y = clothMask, z = localY
             };
 
             Varyings Vert(Attributes input)
@@ -142,7 +146,7 @@ Shader "RidersMobile/URP_HeroClothWind"
                 output.tangentWS = float4(normInputs.tangentWS, input.tangentOS.w * GetOddNegativeScale());
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.fogFactor = ComputeFogFactor(posInputs.positionCS.z);
-                output.clothData = half2(wrinkleSlope, clothMask);
+                output.clothData = half3(wrinkleSlope, clothMask, input.positionOS.y);
                 return output;
             }
 
@@ -163,9 +167,22 @@ Shader "RidersMobile/URP_HeroClothWind"
                 half3 viewDirWS = SafeNormalize(GetWorldSpaceViewDir(input.positionWS));
 
                 SurfaceData surfaceData = (SurfaceData)0;
-                surfaceData.albedo = baseTex.rgb * _BaseColor.rgb;
+                half3 albedo = baseTex.rgb * _BaseColor.rgb;
+                half smooth = saturate(mrTex.a * _Smoothness);
+
+                // Progressive lower-body mud/snow/canyon-dust splatter buildup
+                if (_GrimeAmount > 0.005h)
+                {
+                    half lowMask = 1.0h - smoothstep(0.18h, 0.96h, input.clothData.z);
+                    half grain = frac(sin(dot(floor(input.uv * 42.0), float2(12.9898, 78.233))) * 43758.5453);
+                    half splat = saturate(lowMask * (0.45h + 0.55h * smoothstep(0.28h, 0.85h, grain))) * _GrimeAmount;
+                    albedo = lerp(albedo, _GrimeColor.rgb, splat * 0.85h);
+                    smooth = lerp(smooth, 0.14h, splat * 0.65h);
+                }
+
+                surfaceData.albedo = albedo;
                 surfaceData.metallic = saturate(mrTex.r * _Metallic);
-                surfaceData.smoothness = saturate(mrTex.a * _Smoothness);
+                surfaceData.smoothness = smooth;
                 surfaceData.normalTS = nTS;
                 surfaceData.occlusion = 1.0h;
                 surfaceData.alpha = 1.0h;

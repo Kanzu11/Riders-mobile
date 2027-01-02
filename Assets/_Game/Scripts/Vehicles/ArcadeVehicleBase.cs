@@ -31,6 +31,8 @@ namespace RidersMobile.Vehicles
         public float ForwardSpeed => Rb != null ? Vector3.Dot(Rb.linearVelocity, transform.forward) : 0f;
         public float SuspensionPitchDeg { get; protected set; }
         public float SuspensionOffsetY { get; protected set; }
+        public float WheeliePitchDeg { get; protected set; }
+        public bool IsWheelieActive => WheeliePitchDeg < -12f;
         public abstract float LateralLandingToleranceDeg { get; }
 
         protected float GetBiomeGripMultiplier()

@@ -137,6 +137,7 @@ namespace RidersMobile.UI
             if (trickSystem != null)
             {
                 trickSystem.OnTrickLanded += HandleTrickLanded;
+                trickSystem.OnStyleBonus += HandleStyleBonus;
                 trickSystem.OnWipeout += HandleWipeout;
             }
 
@@ -171,6 +172,7 @@ namespace RidersMobile.UI
             if (trickSystem != null)
             {
                 trickSystem.OnTrickLanded -= HandleTrickLanded;
+                trickSystem.OnStyleBonus -= HandleStyleBonus;
                 trickSystem.OnWipeout -= HandleWipeout;
             }
 
@@ -198,6 +200,20 @@ namespace RidersMobile.UI
         private void Update()
         {
             bool airborne = trickSystem != null && trickSystem.IsAirborne;
+
+            // Award continuous style combo points while holding a balanced Wheelie!
+            var activeVeh = gearSwitcher != null ? gearSwitcher.ActiveVehicle : null;
+            if (!airborne && activeVeh != null && activeVeh.IsWheelieActive)
+            {
+                wheelieAccum += 140f * Time.deltaTime;
+                if (wheelieAccum >= 10f)
+                {
+                    int pts = Mathf.FloorToInt(wheelieAccum);
+                    wheelieAccum -= pts;
+                    pendingComboBasePoints += pts;
+                    comboTimer = comboWindowDuration;
+                }
+            }
 
             if (pendingComboBasePoints > 0 && !airborne)
             {
@@ -350,6 +366,17 @@ namespace RidersMobile.UI
             }
 
             comboTimer = comboWindowDuration;
+        }
+
+        private float wheelieAccum;
+
+        private void HandleStyleBonus(string label, int points)
+        {
+            pendingComboBasePoints += points;
+            currentComboMultiplier = Mathf.Clamp(currentComboMultiplier + 1, 1, maxComboMultiplier);
+            if (currentComboMultiplier > MaxComboThisRun) MaxComboThisRun = currentComboMultiplier;
+            comboTimer = comboWindowDuration;
+            ShowStatusBanner($"{label}! +{points}", new Color(1.00f, 0.72f, 0.16f, 1f), 1.6f);
         }
 
         private void HandleGearSwitched(GearType gear)

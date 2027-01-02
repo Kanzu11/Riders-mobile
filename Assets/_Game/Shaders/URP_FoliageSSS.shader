@@ -73,6 +73,15 @@ Shader "RidersMobile/URP_FoliageSSS"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+            float4 _CloudWindParams;
+
+            float EvalFoliageCloudShadow(float2 xz)
+            {
+                float2 p = xz * 0.0034 + _CloudWindParams.xy;
+                float n1 = sin(p.x * 6.2831 + cos(p.y * 5.1) * 1.3) * 0.5 + 0.5;
+                float n2 = cos(p.y * 7.5 - sin(p.x * 4.3) * 1.1) * 0.5 + 0.5;
+                return smoothstep(0.42, 0.78, n1 * 0.58 + n2 * 0.42);
+            }
 
             struct Attributes
             {
@@ -117,9 +126,10 @@ Shader "RidersMobile/URP_FoliageSSS"
                 Light mainLight = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
                 half3 lightDirWS = mainLight.direction;
 
-                // Soft wrapped diffuse for lush pine needles
+                // Soft wrapped diffuse + synced world-space cloud shadows for lush pine needles
+                half cloudSh = lerp(1.0h, 0.50h, (half)EvalFoliageCloudShadow(input.positionWS.xz) * (half)_CloudWindParams.z);
                 half wrapNdotL = saturate((dot(normalWS, lightDirWS) + 0.35h) / 1.35h);
-                half atten = mainLight.distanceAttenuation * lerp(0.55h, 1.0h, mainLight.shadowAttenuation);
+                half atten = mainLight.distanceAttenuation * lerp(0.55h, 1.0h, mainLight.shadowAttenuation) * cloudSh;
                 half3 directLit = albedo * mainLight.color * (wrapNdotL * atten);
 
                 // Subtle specular sheen

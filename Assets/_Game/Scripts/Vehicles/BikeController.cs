@@ -77,6 +77,14 @@ namespace RidersMobile.Vehicles
                 Rb.AddForce(transform.forward * (boostAccel * 0.35f), ForceMode.Acceleration);
             }
 
+            float targetWheelie = 0f;
+            if (IsGrounded)
+            {
+                if (boosting && move.y > 0.35f && ForwardSpeed > 4.0f) targetWheelie = -22f;
+                else if (brakeHeld && ForwardSpeed > 7.5f) targetWheelie = 11f;
+            }
+            WheeliePitchDeg = Mathf.Lerp(WheeliePitchDeg, targetWheelie, 6.5f * Time.fixedDeltaTime);
+
             if (input != null && CanJumpNow && input.ConsumeJumpBuffer())
             {
                 PerformBunnyHop();
@@ -151,7 +159,7 @@ namespace RidersMobile.Vehicles
             {
                 float targetLean = -currentSteerInput * maxVisualLeanDeg * (IsGrounded ? 1f : 0.35f);
                 visualLean = Mathf.Lerp(visualLean, targetLean, 10f * Time.deltaTime);
-                bikeVisualRoot.localRotation = Quaternion.Euler(0f, 0f, visualLean);
+                bikeVisualRoot.localRotation = Quaternion.Euler(WheeliePitchDeg, 0f, visualLean);
             }
 
             if (handlebarPivot != null)

@@ -65,9 +65,9 @@ namespace RidersMobile.Editor
             // Ensure base PlayerRig prefab, AppIcon, and Android 13 PlayerSettings are built first
             PrototypeSceneBuilder.BuildPrototypeScene();
 
-            // Explicitly enforce v0.8.0 / versionCode 9
-            PlayerSettings.bundleVersion = "0.8.0";
-            PlayerSettings.Android.bundleVersionCode = 9;
+            // Explicitly enforce v0.9.0 / versionCode 10
+            PlayerSettings.bundleVersion = "0.9.0";
+            PlayerSettings.Android.bundleVersionCode = 10;
 
             // Wire rigged GLB bike, +Z hoverboard, animated rider_character & environment prefabs
             RidersMobile.EditorTools.GlbRiderSetup.Setup();
@@ -249,7 +249,7 @@ namespace RidersMobile.Editor
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            Debug.Log($"[OpenWorldSceneBuilder] Built v0.8.0 MainMenu (4-Vehicle Mountain Showroom), OpenWorldCore (360° Infinite Dense World + Slow-Mo Radial Wheel), and {chunkScenePaths.Count} chunk scenes ({buildScenes.Count} total).");
+            Debug.Log($"[OpenWorldSceneBuilder] Built v0.9.0 Pro Studio Edition: Lofted Moto/ATV, 3D Snow/Mud Deformation, Cloud Weather, GoPro Cam, Wheelies/Whips, AI Rivals & Alpine Landmarks ({buildScenes.Count} scenes).");
         }
 
         private static MapWorldDefinition BuildBiomeChunks(
@@ -293,6 +293,11 @@ namespace RidersMobile.Editor
                 PlaceCheckpointOnTerrain(biome.mapId, "Checkpoint_1", root.transform, 128f, 26f, 1, isStart: false, isFinish: false, matCheckpoint);
 
                 PlaceBiomePropsOnTerrain("UpperProps", root.transform, zStart + 14f, zEnd - 10f, 15f, biome, vfxAssets.contactShadowMat, seedOffset: 10);
+                RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildSummitLodge(root.transform, biome.mapId);
+                if (biome.mapId != MapId.RedCanyon)
+                {
+                    RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildGondolaLiftLine(root.transform, biome.mapId, zStart, zEnd);
+                }
 
                 // Biome hero planar reflection & volumetric light shafts
                 if (biome.mapId == MapId.AlpinePeaks)
@@ -323,6 +328,11 @@ namespace RidersMobile.Editor
                     width: 22f, lipBoost: 1.55f, zeroFriction, vfxAssets.contactShadowMat);
 
                 PlaceBiomePropsOnTerrain("MidProps", root.transform, ProceduralBiomeTerrain.Cliff1LandZ + 10f, zEnd - 10f, 16f, biome, vfxAssets.contactShadowMat, seedOffset: 40);
+                RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildBiomeTowerLandmark(root.transform, biome.mapId);
+                if (biome.mapId != MapId.RedCanyon)
+                {
+                    RidersMobile.EditorTools.AlpineLandmarkBuilder.BuildGondolaLiftLine(root.transform, biome.mapId, zStart, zEnd);
+                }
 
                 Material beamMat1 = GetBiomeVolumetricMat(biome.mapId, vfxAssets);
                 PlaceVolumetricSunBeams(root.transform, biome, ProceduralBiomeTerrain.Cliff1LipZ + 18f, beamMat1, count: 2);
@@ -604,6 +614,23 @@ namespace RidersMobile.Editor
                 fa.pineGreenMat, fa.pineSnowyMat, fa.boulderMat,
                 fa.grassAlpineMat, fa.grassCanyonMat, fa.grassPineMat);
 
+            // Real 3D Sunken Snow/Mud Terrain Deformation, Dynamic Cloud Shadows/Weather & AI Rival Freeriders
+            SnowMudDeformationManager deformMgr = systemsGo.AddComponent<SnowMudDeformationManager>();
+            deformMgr.Configure(playerRig.transform, gearSwitcher, ragdollCtrl, trickSystem);
+
+            systemsGo.AddComponent<DynamicWeatherController>();
+
+            AIRivalRidersManager rivalsMgr = systemsGo.AddComponent<AIRivalRidersManager>();
+            rivalsMgr.Configure(
+                playerRig.transform, streamer,
+                AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.RealisticVehicleBuilder.MotoPrefabPath),
+                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/mountain_bike.glb"),
+                AssetDatabase.LoadAssetAtPath<GameObject>(RidersMobile.EditorTools.RealisticVehicleBuilder.AtvPrefabPath),
+                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/Imported/Hoverboard_Wrapper.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Models/GLB/rider_character.glb"),
+                AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/_Game/Models/GLB/RiderAnimator.controller"),
+                AssetDatabase.LoadAssetAtPath<Material>(RidersMobile.EditorTools.GlbRiderSetup.HeroRiderMatPath));
+
             // Low-consumption 360° omnidirectional infinite mountain ring buffer
             InfiniteMountainStreamer infStreamer = systemsGo.AddComponent<InfiniteMountainStreamer>();
             PhysicsMaterial zeroFrictionMat = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>($"{MaterialsDir}/PM_ZeroFriction.physicMaterial");
@@ -777,6 +804,34 @@ namespace RidersMobile.Editor
                 hudRoot, uiFont,
                 new Vector2(0f, 1f), new Vector2(422f, -46f),
                 pauseTimeWhenOpen: true, showMainMenuButton: true);
+
+            // 1st-Person GoPro Helmet Cam Toggle Button + Visor Frame Overlay
+            Button camToggleBtn = CreateStandardButton("Btn_CameraMode", "GOPRO CAM", uiFont, hudRoot,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(582f, -46f),
+                new Vector2(146f, 52f), new Color(0.10f, 0.22f, 0.34f, 0.88f), 17);
+            ActionCamera actionCamRef = mainCam != null ? mainCam.GetComponent<ActionCamera>() : null;
+            if (actionCamRef != null)
+            {
+                UnityEditor.Events.UnityEventTools.AddPersistentListener(camToggleBtn.onClick, actionCamRef.ToggleCameraMode);
+            }
+
+            GameObject goProOverlay = CreateUiPanel("GoProVisorOverlay", canvasGo.transform,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
+            goProOverlay.GetComponent<Image>().raycastTarget = false;
+            goProOverlay.transform.SetAsFirstSibling();
+            // Subtle action-cam corner bars + tiny red REC indicator dot
+            CreateUiPanel("GoProTopShade", goProOverlay.transform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+                Vector2.zero, new Vector2(0f, 34f), new Color(0f, 0f, 0f, 0.42f)).GetComponent<Image>().raycastTarget = false;
+            CreateUiPanel("GoProBotShade", goProOverlay.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
+                Vector2.zero, new Vector2(0f, 34f), new Color(0f, 0f, 0f, 0.42f)).GetComponent<Image>().raycastTarget = false;
+            CreateUiText("GoProTag", goProOverlay.transform, uiFont, "● REC  GOPRO 4K/60",
+                16, TextAnchor.MiddleCenter, new Color(1f, 0.26f, 0.22f, 0.90f),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -17f), new Vector2(260f, 26f));
+            goProOverlay.SetActive(false);
+            if (actionCamRef != null) actionCamRef.SetGoProVisorOverlay(goProOverlay);
 
             // Cinematic Multi-Element Sun Flare & God-Ray Shafts Overlay
             AttachCinemaSunFlareOverlay(canvasGo.transform, mainCam, sun, vfxAssets);

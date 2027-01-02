@@ -439,6 +439,18 @@ namespace RidersMobile.Player
                 RotateBone(chestBone, Vector3.up, -currentLean * 0.30f);
                 RotateBone(chestBone, Vector3.right, -spineSpringPos * 140f);
             }
+
+            // Apply stylish mid-air Moto Whip / Tabletop yaw & roll onto active bike/moto visual root!
+            if (!showroomDemoMode && trickSystem != null && Mathf.Abs(trickSystem.CurrentWhipAngleDeg) > 0.5f)
+            {
+                float whip = trickSystem.CurrentWhipAngleDeg;
+                Transform activeVis = activeGear == GearType.DirtMoto ? motoVisualRoot
+                                    : (activeGear == GearType.MountainBike ? bikeVisualRoot : null);
+                if (activeVis != null)
+                {
+                    activeVis.localRotation *= Quaternion.Euler(0f, whip, -whip * 0.42f);
+                }
+            }
         }
 
         private void ApplyMotorVehicleIK(

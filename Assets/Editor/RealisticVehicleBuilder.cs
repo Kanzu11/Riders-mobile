@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using RidersMobile.Player;
 using RidersMobile.Vehicles;
@@ -9,9 +10,11 @@ namespace RidersMobile.EditorTools
 {
     /// <summary>
     /// Builds sculpted multi-part realistic vehicle prefabs/visual hierarchies
-    /// (450cc Enduro Dirt Moto, 4x4 Off-Road Quad ATV, disc-rotor upgraded Carbon DH Bike,
-    /// and 12MB high-poly Hoverboard_Wrapper) with true circular spoked knobby tires,
-    /// anodized rims, Kashima forks, exhausts, headlights, and URP metallic clear-coat PBR.
+    /// (smooth spline-lofted 450cc Enduro Dirt Moto & 4x4 Off-Road Quad ATV,
+    /// disc-rotor upgraded Carbon DH Bike, and 12MB high-poly Hoverboard_Wrapper)
+    /// with circular spoked knobby tires, 3D coiled helical shock springs, curved
+    /// titanium exhaust headers, toothed drive sprockets, clear-coat PBR, and
+    /// MudSnowBuildupController.
     /// </summary>
     public static class RealisticVehicleBuilder
     {
@@ -30,7 +33,7 @@ namespace RidersMobile.EditorTools
             public Material brakeSteel;
             public Material frameCarbon;
             public Material motoRed;
-            public Material atvOlive;
+            public Material atvOrange;
             public Material goldFork;
             public Material titanium;
             public Material seatLeather;
@@ -39,25 +42,28 @@ namespace RidersMobile.EditorTools
             public Material engineMetal;
         }
 
+        private struct VehicleMeshes
+        {
+            public Mesh motoTire, atvTire, rim, atvRim, disc, spokes;
+            public Mesh motoTank, motoSaddle, motoFrontFender, motoRearFender, motoCowl, motoHeaderPipe;
+            public Mesh atvHood, atvRearFenders, atvSaddle, atvBullbar;
+            public Mesh helicalSpring, rearSprocket, driveChain;
+        }
+
         public static void BuildAndWireAllVehiclesIntoPlayerRig()
         {
             EnsureDir(VehiclesMeshDir);
             EnsureDir(VehiclesMatDir);
 
             VehicleMats m = EnsureMaterials();
-            Mesh motoTireMesh = EnsureTorusTireMesh("Mesh_MotoKnobbyTire", majorRadius: 0.275f, tubeRadius: 0.082f, lugs: 24, lugHeight: 0.016f, widthScale: 1.0f);
-            Mesh atvTireMesh = EnsureTorusTireMesh("Mesh_AtvKnobbyTire", majorRadius: 0.225f, tubeRadius: 0.105f, lugs: 20, lugHeight: 0.020f, widthScale: 1.85f);
-            Mesh rimMesh = EnsureCylinderMesh("Mesh_AlloyRim", radius: 0.205f, width: 0.068f, segs: 28);
-            Mesh atvRimMesh = EnsureCylinderMesh("Mesh_AtvRim", radius: 0.145f, width: 0.185f, segs: 24);
-            Mesh discMesh = EnsureCylinderMesh("Mesh_DiscRotor", radius: 0.135f, width: 0.012f, segs: 24);
-            Mesh spokeMesh = EnsureSpokesMesh("Mesh_WireSpokes", innerR: 0.032f, outerR: 0.205f, count: 16);
+            VehicleMeshes ms = EnsureAllMeshes();
 
-            // Build & save standalone reusable prefabs (used by both PlayerRig AND Main Menu Showroom!)
-            GameObject motoTemp = BuildDirtMotoHierarchy("DirtMoto_Model", m, motoTireMesh, rimMesh, discMesh, spokeMesh);
+            // Build & save standalone reusable prefabs (used by PlayerRig, AI Rivals AND Main Menu Showroom!)
+            GameObject motoTemp = BuildDirtMotoHierarchy("DirtMoto_Model", m, ms);
             GameObject motoPrefab = PrefabUtility.SaveAsPrefabAsset(motoTemp, MotoPrefabPath);
             Object.DestroyImmediate(motoTemp);
 
-            GameObject atvTemp = BuildTrailAtvHierarchy("TrailATV_Model", m, atvTireMesh, atvRimMesh, discMesh, spokeMesh);
+            GameObject atvTemp = BuildTrailAtvHierarchy("TrailATV_Model", m, ms);
             GameObject atvPrefab = PrefabUtility.SaveAsPrefabAsset(atvTemp, AtvPrefabPath);
             Object.DestroyImmediate(atvTemp);
 
@@ -71,22 +77,18 @@ namespace RidersMobile.EditorTools
                 Transform bikeVisual = FindDeep(rigRoot.transform, "BikeVisual");
                 Transform hoverVisual = FindDeep(rigRoot.transform, "HoverboardVisual");
 
-                // 1. Upgrade BikeVisual with ventilated brake rotors + Kashima gold fork accents
+                // 1. Upgrade BikeVisual with ventilated brake rotors
                 if (bikeVisual != null)
                 {
                     Transform frontW = FindDeep(bikeVisual, "FrontWheel");
                     Transform rearW = FindDeep(bikeVisual, "RearWheel");
                     if (frontW != null && frontW.Find("BikeDiscRotor_F") == null)
-                    {
-                        AddMeshChild("BikeDiscRotor_F", frontW, discMesh, m.brakeSteel, new Vector3(-0.045f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), Vector3.one * 0.78f);
-                    }
+                        AddMeshChild("BikeDiscRotor_F", frontW, ms.disc, m.brakeSteel, new Vector3(-0.045f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), Vector3.one * 0.78f);
                     if (rearW != null && rearW.Find("BikeDiscRotor_R") == null)
-                    {
-                        AddMeshChild("BikeDiscRotor_R", rearW, discMesh, m.brakeSteel, new Vector3(-0.045f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), Vector3.one * 0.72f);
-                    }
+                        AddMeshChild("BikeDiscRotor_R", rearW, ms.disc, m.brakeSteel, new Vector3(-0.045f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), Vector3.one * 0.72f);
                 }
 
-                // 2. Upgrade HoverboardVisual with the 12.1MB high-poly Hoverboard_Wrapper.prefab (2K PBR + emissive!)
+                // 2. Upgrade HoverboardVisual with 12.1MB high-poly Hoverboard_Wrapper.prefab
                 GameObject hoverWrapper = AssetDatabase.LoadAssetAtPath<GameObject>(HoverWrapperPath);
                 if (hoverVisual != null && hoverWrapper != null)
                 {
@@ -102,39 +104,35 @@ namespace RidersMobile.EditorTools
                     StripColliders(hwInst);
                 }
 
-                // 3. Add MotoVisual (Enduro Dirt Motorcycle)
+                // 3. Add sculpted MotoVisual
                 Transform oldMoto = rigRoot.transform.Find("MotoVisual");
                 if (oldMoto != null) Object.DestroyImmediate(oldMoto.gameObject);
                 GameObject motoVisual = new GameObject("MotoVisual");
                 motoVisual.transform.SetParent(rigRoot.transform, false);
-                motoVisual.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 GameObject motoInst = (GameObject)PrefabUtility.InstantiatePrefab(motoPrefab, motoVisual.transform);
                 motoInst.name = "DirtMoto_Model";
                 motoInst.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 StripColliders(motoInst);
 
-                // 4. Add AtvVisual (4x4 Quad ATV)
+                // 4. Add sculpted AtvVisual
                 Transform oldAtv = rigRoot.transform.Find("AtvVisual");
                 if (oldAtv != null) Object.DestroyImmediate(oldAtv.gameObject);
                 GameObject atvVisual = new GameObject("AtvVisual");
                 atvVisual.transform.SetParent(rigRoot.transform, false);
-                atvVisual.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 GameObject atvInst = (GameObject)PrefabUtility.InstantiatePrefab(atvPrefab, atvVisual.transform);
                 atvInst.name = "TrailATV_Model";
                 atvInst.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 StripColliders(atvInst);
 
-                // 5. Add MotoController & AtvController
-                MotoController motoCtrl = rigRoot.GetComponent<MotoController>();
-                if (motoCtrl == null) motoCtrl = rigRoot.AddComponent<MotoController>();
+                // 5. Wire MotoController & AtvController
+                MotoController motoCtrl = rigRoot.GetComponent<MotoController>() ?? rigRoot.AddComponent<MotoController>();
                 motoCtrl.SetVisualReferences(
                     motoInst.transform,
                     FindDeep(motoInst.transform, "Steering"),
                     FindDeep(motoInst.transform, "FrontWheel"),
                     FindDeep(motoInst.transform, "RearWheel"));
 
-                AtvController atvCtrl = rigRoot.GetComponent<AtvController>();
-                if (atvCtrl == null) atvCtrl = rigRoot.AddComponent<AtvController>();
+                AtvController atvCtrl = rigRoot.GetComponent<AtvController>() ?? rigRoot.AddComponent<AtvController>();
                 atvCtrl.SetVisualReferences(
                     atvInst.transform,
                     FindDeep(atvInst.transform, "Steering"),
@@ -153,37 +151,32 @@ namespace RidersMobile.EditorTools
                         rigRoot.GetComponent<Rigidbody>(),
                         rigRoot.GetComponent<BikeController>(),
                         rigRoot.GetComponent<HoverboardController>(),
-                        motoCtrl,
-                        atvCtrl,
+                        motoCtrl, atvCtrl,
                         bikeVisual != null ? bikeVisual.gameObject : null,
                         hoverVisual != null ? hoverVisual.gameObject : null,
-                        motoVisual,
-                        atvVisual,
-                        null);
+                        motoVisual, atvVisual, null);
                 }
                 if (bikeVisual != null) bikeVisual.gameObject.SetActive(false);
                 if (hoverVisual != null) hoverVisual.gameObject.SetActive(false);
                 if (atvVisual != null) atvVisual.SetActive(false);
                 motoVisual.SetActive(true);
 
-                // 7. Attach WindClothDriver & RagdollCrashController & wire RiderAnimationDriver refs
+                // 7. Attach WindClothDriver, MudSnowBuildupController, RagdollCrashController & AnimationDriver refs
                 Transform riderTf = rigRoot.transform.Find("rider_character");
-                WindClothDriver windCloth = rigRoot.GetComponent<WindClothDriver>();
-                if (windCloth == null) windCloth = rigRoot.AddComponent<WindClothDriver>();
+                WindClothDriver windCloth = rigRoot.GetComponent<WindClothDriver>() ?? rigRoot.AddComponent<WindClothDriver>();
                 windCloth.Configure(rigRoot.GetComponent<Rigidbody>(), riderTf, demoBreeze: false);
 
-                RagdollCrashController ragdoll = rigRoot.GetComponent<RagdollCrashController>();
-                if (ragdoll == null) ragdoll = rigRoot.AddComponent<RagdollCrashController>();
+                MudSnowBuildupController mudCtrl = rigRoot.GetComponent<MudSnowBuildupController>() ?? rigRoot.AddComponent<MudSnowBuildupController>();
+                mudCtrl.Configure(rigRoot.GetComponent<Rigidbody>(), gs, rigRoot.GetComponent<TrickSystem>(), riderTf);
+
+                RagdollCrashController ragdoll = rigRoot.GetComponent<RagdollCrashController>() ?? rigRoot.AddComponent<RagdollCrashController>();
                 ragdoll.Configure(rigRoot.GetComponent<Rigidbody>(), gs, riderTf, null);
 
                 RiderAnimationDriver animDriver = rigRoot.GetComponent<RiderAnimationDriver>();
-                if (animDriver != null)
-                {
-                    animDriver.SetExtraVehicleRoots(motoVisual.transform, atvVisual.transform);
-                }
+                if (animDriver != null) animDriver.SetExtraVehicleRoots(motoVisual.transform, atvVisual.transform);
 
                 PrefabUtility.SaveAsPrefabAsset(rigRoot, PlayerRigPath);
-                Debug.Log("[RealisticVehicleBuilder] Built & wired DirtMoto, TrailATV, upgraded MountainBike, and 12MB Hoverboard_Wrapper into PlayerRig.prefab!");
+                Debug.Log("[RealisticVehicleBuilder] Built spline-lofted DirtMoto & TrailATV (helical springs, curved pipes, sprockets, clear-coat PBR) + MudSnowBuildupController!");
             }
             finally
             {
@@ -191,57 +184,57 @@ namespace RidersMobile.EditorTools
             }
         }
 
-        private static GameObject BuildDirtMotoHierarchy(
-            string rootName, VehicleMats m, Mesh tireMesh, Mesh rimMesh, Mesh discMesh, Mesh spokeMesh)
+        private static GameObject BuildDirtMotoHierarchy(string rootName, VehicleMats m, VehicleMeshes ms)
         {
             GameObject root = new GameObject(rootName);
 
-            // Chassis Frame & Subframe
-            AddBox("FrameMain", root.transform, new Vector3(0f, 0.56f, 0.05f), new Vector3(0.14f, 0.14f, 0.92f), Quaternion.Euler(-16f, 0f, 0f), m.frameCarbon);
-            AddBox("FrameSparL", root.transform, new Vector3(-0.11f, 0.66f, 0.18f), new Vector3(0.04f, 0.09f, 0.72f), Quaternion.Euler(22f, 0f, 0f), m.alloyRim);
-            AddBox("FrameSparR", root.transform, new Vector3(0.11f, 0.66f, 0.18f), new Vector3(0.04f, 0.09f, 0.72f), Quaternion.Euler(22f, 0f, 0f), m.alloyRim);
-            AddBox("Subframe", root.transform, new Vector3(0f, 0.80f, -0.45f), new Vector3(0.18f, 0.08f, 0.66f), Quaternion.Euler(-14f, 0f, 0f), m.frameCarbon);
+            // Tubular Twin-Spar Frame & Subframe
+            AddCylinder("FrameMain", root.transform, new Vector3(0f, 0.56f, 0.05f), new Vector3(0.065f, 0.44f, 0.065f), Quaternion.Euler(74f, 0f, 0f), m.frameCarbon);
+            AddCylinder("FrameSparL", root.transform, new Vector3(-0.11f, 0.66f, 0.16f), new Vector3(0.045f, 0.36f, 0.045f), Quaternion.Euler(68f, 0f, 0f), m.alloyRim);
+            AddCylinder("FrameSparR", root.transform, new Vector3(0.11f, 0.66f, 0.16f), new Vector3(0.045f, 0.36f, 0.045f), Quaternion.Euler(68f, 0f, 0f), m.alloyRim);
+            AddCylinder("SubframeL", root.transform, new Vector3(-0.08f, 0.78f, -0.44f), new Vector3(0.032f, 0.32f, 0.032f), Quaternion.Euler(78f, 0f, 0f), m.frameCarbon);
+            AddCylinder("SubframeR", root.transform, new Vector3(0.08f, 0.78f, -0.44f), new Vector3(0.032f, 0.32f, 0.032f), Quaternion.Euler(78f, 0f, 0f), m.frameCarbon);
 
-            // 450cc Engine Block, Cylinder Head & Cooling Fins
-            AddBox("EngineBlock", root.transform, new Vector3(0f, 0.45f, 0.04f), new Vector3(0.24f, 0.28f, 0.36f), Quaternion.identity, m.engineMetal);
-            AddBox("CylinderHead", root.transform, new Vector3(0f, 0.62f, 0.12f), new Vector3(0.19f, 0.18f, 0.19f), Quaternion.Euler(14f, 0f, 0f), m.alloyRim);
+            // 450cc Engine Block, Cooling Fins & Curved Titanium Header Pipe + Twin Mufflers
+            AddCylinder("EngineCrankcase", root.transform, new Vector3(0f, 0.42f, 0.02f), new Vector3(0.24f, 0.14f, 0.24f), Quaternion.Euler(0f, 0f, 90f), m.engineMetal);
+            AddBox("EngineBlock", root.transform, new Vector3(0f, 0.48f, 0.06f), new Vector3(0.20f, 0.22f, 0.30f), Quaternion.identity, m.engineMetal);
+            AddBox("CylinderHead", root.transform, new Vector3(0f, 0.63f, 0.13f), new Vector3(0.17f, 0.16f, 0.18f), Quaternion.Euler(14f, 0f, 0f), m.alloyRim);
             for (int i = 0; i < 4; i++)
-            {
-                AddBox($"Fin_{i}", root.transform, new Vector3(0f, 0.56f + i * 0.036f, 0.12f), new Vector3(0.22f, 0.012f, 0.22f), Quaternion.Euler(14f, 0f, 0f), m.brakeSteel);
-            }
+                AddBox($"Fin_{i}", root.transform, new Vector3(0f, 0.56f + i * 0.035f, 0.13f), new Vector3(0.20f, 0.011f, 0.21f), Quaternion.Euler(14f, 0f, 0f), m.brakeSteel);
 
-            // Sculpted Fuel Tank, Rally Shrouds, Seat & Tail Fender
-            AddBox("FuelTank", root.transform, new Vector3(0f, 0.85f, 0.18f), new Vector3(0.28f, 0.22f, 0.44f), Quaternion.Euler(12f, 0f, 0f), m.motoRed);
-            AddBox("ShroudL", root.transform, new Vector3(-0.17f, 0.80f, 0.28f), new Vector3(0.04f, 0.24f, 0.42f), Quaternion.Euler(20f, -8f, 8f), m.motoRed);
-            AddBox("ShroudR", root.transform, new Vector3(0.17f, 0.80f, 0.28f), new Vector3(0.04f, 0.24f, 0.42f), Quaternion.Euler(20f, 8f, -8f), m.motoRed);
-            AddBox("Seat", root.transform, new Vector3(0f, 0.84f, -0.22f), new Vector3(0.22f, 0.09f, 0.56f), Quaternion.Euler(-4f, 0f, 0f), m.seatLeather);
-            AddBox("RearFender", root.transform, new Vector3(0f, 0.84f, -0.66f), new Vector3(0.18f, 0.045f, 0.44f), Quaternion.Euler(-14f, 0f, 0f), m.motoRed);
-            AddBox("TailLight", root.transform, new Vector3(0f, 0.83f, -0.86f), new Vector3(0.13f, 0.032f, 0.04f), Quaternion.identity, m.tailRed);
+            AddMeshChild("CurvedHeaderPipe", root.transform, ms.motoHeaderPipe, m.titanium, Vector3.zero, Quaternion.identity, Vector3.one);
+            AddCylinder("MufflerL", root.transform, new Vector3(-0.165f, 0.72f, -0.52f), new Vector3(0.082f, 0.24f, 0.082f), Quaternion.Euler(76f, 0f, 0f), m.titanium);
+            AddCylinder("MufflerR", root.transform, new Vector3(0.165f, 0.72f, -0.52f), new Vector3(0.082f, 0.24f, 0.082f), Quaternion.Euler(76f, 0f, 0f), m.titanium);
 
-            // Swingarm, Rear Coilover Shock & Dual Titanium Exhausts
-            AddBox("SwingarmL", root.transform, new Vector3(-0.125f, 0.37f, -0.44f), new Vector3(0.045f, 0.075f, 0.62f), Quaternion.Euler(4f, 0f, 0f), m.alloyRim);
-            AddBox("SwingarmR", root.transform, new Vector3(0.125f, 0.37f, -0.44f), new Vector3(0.045f, 0.075f, 0.62f), Quaternion.Euler(4f, 0f, 0f), m.alloyRim);
-            AddCylinder("RearShockSpring", root.transform, new Vector3(0f, 0.58f, -0.24f), new Vector3(0.07f, 0.16f, 0.07f), Quaternion.Euler(-28f, 0f, 0f), m.goldFork);
-            AddCylinder("ExhaustL", root.transform, new Vector3(-0.17f, 0.68f, -0.46f), new Vector3(0.08f, 0.24f, 0.08f), Quaternion.Euler(78f, 0f, 0f), m.titanium);
-            AddCylinder("ExhaustR", root.transform, new Vector3(0.17f, 0.68f, -0.46f), new Vector3(0.08f, 0.24f, 0.08f), Quaternion.Euler(78f, 0f, 0f), m.titanium);
-            AddCylinder("ExhaustHeader", root.transform, new Vector3(0.14f, 0.44f, 0.16f), new Vector3(0.04f, 0.22f, 0.04f), Quaternion.Euler(64f, 0f, 0f), m.titanium);
+            // Smooth Spline-Lofted Clear-Coat Bodywork (Fuel Tank/Shrouds, Ergonomic Saddle, Rear Fender!)
+            AddMeshChild("SculptedFuelTank", root.transform, ms.motoTank, m.motoRed, Vector3.zero, Quaternion.identity, Vector3.one);
+            AddMeshChild("SculptedSaddle", root.transform, ms.motoSaddle, m.seatLeather, Vector3.zero, Quaternion.identity, Vector3.one);
+            AddMeshChild("SculptedRearFender", root.transform, ms.motoRearFender, m.motoRed, Vector3.zero, Quaternion.identity, Vector3.one);
+            AddBox("TailLight", root.transform, new Vector3(0f, 0.84f, -0.88f), new Vector3(0.13f, 0.030f, 0.04f), Quaternion.identity, m.tailRed);
 
-            // Foot Pegs (Note: in rider_character coordinates +X is Left, -X is Right!)
+            // Swingarm, True 3D Helical Rear Shock Spring & Steel Drive Chain
+            AddBox("SwingarmL", root.transform, new Vector3(-0.125f, 0.37f, -0.44f), new Vector3(0.042f, 0.072f, 0.62f), Quaternion.Euler(4f, 0f, 0f), m.alloyRim);
+            AddBox("SwingarmR", root.transform, new Vector3(0.125f, 0.37f, -0.44f), new Vector3(0.042f, 0.072f, 0.62f), Quaternion.Euler(4f, 0f, 0f), m.alloyRim);
+            AddCylinder("RearShockDamper", root.transform, new Vector3(0f, 0.58f, -0.24f), new Vector3(0.036f, 0.16f, 0.036f), Quaternion.Euler(-28f, 0f, 0f), m.alloyRim);
+            AddMeshChild("RearHelicalSpring", root.transform, ms.helicalSpring, m.goldFork, new Vector3(0f, 0.58f, -0.24f), Quaternion.Euler(-28f, 0f, 0f), Vector3.one);
+            AddMeshChild("DriveChain", root.transform, ms.driveChain, m.brakeSteel, new Vector3(0.115f, 0.38f, -0.40f), Quaternion.identity, Vector3.one);
+
+            // Foot Pegs (+X = Left, -X = Right in rider_character coordinates!)
             CreateEmpty("FootPegL", root.transform, new Vector3(0.22f, 0.33f, -0.06f));
             CreateEmpty("FootPegR", root.transform, new Vector3(-0.22f, 0.33f, -0.06f));
             AddBox("PegBarL", root.transform, new Vector3(0.21f, 0.33f, -0.06f), new Vector3(0.12f, 0.025f, 0.045f), Quaternion.identity, m.brakeSteel);
             AddBox("PegBarR", root.transform, new Vector3(-0.21f, 0.33f, -0.06f), new Vector3(0.12f, 0.025f, 0.045f), Quaternion.identity, m.brakeSteel);
 
-            // Steering Pivot (Inverted Gold Forks, Triple Clamps, Wide MX Handlebars, LED Headlight, Front Wheel)
+            // Steering Pivot (Gold Inverted Forks, Curved Front Fender, Tapered Enduro Headlight Cowl, Circular Spoked Front Wheel)
             Transform steer = CreateEmpty("Steering", root.transform, new Vector3(0f, 0.90f, 0.44f)).transform;
             AddCylinder("ForkUpperL", steer, new Vector3(-0.115f, -0.14f, 0.08f), new Vector3(0.056f, 0.24f, 0.056f), Quaternion.Euler(-24f, 0f, 0f), m.goldFork);
             AddCylinder("ForkUpperR", steer, new Vector3(0.115f, -0.14f, 0.08f), new Vector3(0.056f, 0.24f, 0.056f), Quaternion.Euler(-24f, 0f, 0f), m.goldFork);
             AddCylinder("ForkLowerL", steer, new Vector3(-0.115f, -0.38f, 0.21f), new Vector3(0.042f, 0.24f, 0.042f), Quaternion.Euler(-24f, 0f, 0f), m.alloyRim);
             AddCylinder("ForkLowerR", steer, new Vector3(0.115f, -0.38f, 0.21f), new Vector3(0.042f, 0.24f, 0.042f), Quaternion.Euler(-24f, 0f, 0f), m.alloyRim);
-            AddBox("TripleClampTop", steer, new Vector3(0f, 0.06f, 0.0f), new Vector3(0.28f, 0.036f, 0.11f), Quaternion.Euler(-24f, 0f, 0f), m.frameCarbon);
-            AddBox("FrontFender", steer, new Vector3(0f, -0.09f, 0.26f), new Vector3(0.16f, 0.04f, 0.48f), Quaternion.Euler(14f, 0f, 0f), m.motoRed);
-            AddBox("HeadlightCowl", steer, new Vector3(0f, 0.07f, 0.13f), new Vector3(0.24f, 0.22f, 0.12f), Quaternion.Euler(-12f, 0f, 0f), m.frameCarbon);
-            AddBox("LEDHeadlight", steer, new Vector3(0f, 0.08f, 0.195f), new Vector3(0.17f, 0.09f, 0.025f), Quaternion.Euler(-12f, 0f, 0f), m.ledWhite);
+            AddBox("TripleClampTop", steer, new Vector3(0f, 0.06f, 0f), new Vector3(0.28f, 0.036f, 0.11f), Quaternion.Euler(-24f, 0f, 0f), m.frameCarbon);
+            AddMeshChild("SculptedFrontFender", steer, ms.motoFrontFender, m.motoRed, Vector3.zero, Quaternion.identity, Vector3.one);
+            AddMeshChild("SculptedHeadlightCowl", steer, ms.motoCowl, m.frameCarbon, Vector3.zero, Quaternion.identity, Vector3.one);
+            AddBox("LEDHeadlight", steer, new Vector3(0f, 0.08f, 0.21f), new Vector3(0.16f, 0.08f, 0.024f), Quaternion.Euler(-12f, 0f, 0f), m.ledWhite);
 
             // Handlebar & Hand Grips
             AddCylinder("Handlebar", steer, new Vector3(0f, 0.16f, -0.05f), new Vector3(0.03f, 0.39f, 0.03f), Quaternion.Euler(0f, 0f, 90f), m.frameCarbon);
@@ -250,82 +243,287 @@ namespace RidersMobile.EditorTools
             CreateEmpty("GripL", steer, new Vector3(0.34f, 0.16f, -0.07f));
             CreateEmpty("GripR", steer, new Vector3(-0.34f, 0.16f, -0.07f));
 
-            // Circular Spoked Knobby Front Wheel
+            // Circular Spoked Knobby Front & Rear Wheels (+ Toothed Rear Drive Sprocket!)
             Transform fw = CreateEmpty("FrontWheel", steer, new Vector3(0f, -0.53f, 0.30f)).transform;
-            AddWheelAssembly(fw, tireMesh, rimMesh, spokeMesh, discMesh, m, discSide: -0.055f, tireScale: Vector3.one);
+            AddWheelAssembly(fw, ms.motoTire, ms.rim, ms.spokes, ms.disc, m, discSide: -0.055f, tireScale: Vector3.one);
 
-            // Circular Spoked Knobby Rear Wheel
             Transform rw = CreateEmpty("RearWheel", root.transform, new Vector3(0f, 0.36f, -0.72f)).transform;
-            AddWheelAssembly(rw, tireMesh, rimMesh, spokeMesh, discMesh, m, discSide: -0.068f, tireScale: new Vector3(1.22f, 1.0f, 1.0f));
+            AddWheelAssembly(rw, ms.motoTire, ms.rim, ms.spokes, ms.disc, m, discSide: -0.068f, tireScale: new Vector3(1.22f, 1.0f, 1.0f));
+            AddMeshChild("RearSprocket", rw, ms.rearSprocket, m.alloyRim, new Vector3(0.10f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), Vector3.one);
 
             return root;
         }
 
-        private static GameObject BuildTrailAtvHierarchy(
-            string rootName, VehicleMats m, Mesh atvTireMesh, Mesh atvRimMesh, Mesh discMesh, Mesh spokeMesh)
+        private static GameObject BuildTrailAtvHierarchy(string rootName, VehicleMats m, VehicleMeshes ms)
         {
             GameObject root = new GameObject(rootName);
 
-            // Heavy-duty Tubular Steel Frame & Engine
-            AddBox("Chassis", root.transform, new Vector3(0f, 0.44f, 0f), new Vector3(0.62f, 0.22f, 1.24f), Quaternion.identity, m.frameCarbon);
-            AddBox("EngineCore", root.transform, new Vector3(0f, 0.50f, 0.08f), new Vector3(0.42f, 0.30f, 0.46f), Quaternion.identity, m.engineMetal);
+            AddBox("Chassis", root.transform, new Vector3(0f, 0.44f, 0f), new Vector3(0.58f, 0.20f, 1.22f), Quaternion.identity, m.frameCarbon);
+            AddBox("EngineCore", root.transform, new Vector3(0f, 0.50f, 0.08f), new Vector3(0.40f, 0.28f, 0.44f), Quaternion.identity, m.engineMetal);
 
-            // Sculpted Flared Fenders, Hood, Racks & Bullbar
-            AddBox("FrontHood", root.transform, new Vector3(0f, 0.72f, 0.46f), new Vector3(0.76f, 0.24f, 0.66f), Quaternion.Euler(10f, 0f, 0f), m.atvOlive);
-            AddBox("FrontFenderL", root.transform, new Vector3(-0.46f, 0.68f, 0.56f), new Vector3(0.32f, 0.08f, 0.54f), Quaternion.Euler(8f, 0f, 10f), m.atvOlive);
-            AddBox("FrontFenderR", root.transform, new Vector3(0.46f, 0.68f, 0.56f), new Vector3(0.32f, 0.08f, 0.54f), Quaternion.Euler(8f, 0f, -10f), m.atvOlive);
-            AddBox("RearBody", root.transform, new Vector3(0f, 0.74f, -0.46f), new Vector3(0.84f, 0.20f, 0.68f), Quaternion.Euler(-5f, 0f, 0f), m.atvOlive);
-            AddBox("RearFenderL", root.transform, new Vector3(-0.48f, 0.69f, -0.58f), new Vector3(0.32f, 0.08f, 0.56f), Quaternion.Euler(-6f, 0f, 8f), m.atvOlive);
-            AddBox("RearFenderR", root.transform, new Vector3(0.48f, 0.69f, -0.58f), new Vector3(0.32f, 0.08f, 0.56f), Quaternion.Euler(-6f, 0f, -8f), m.atvOlive);
-            AddBox("QuadSeat", root.transform, new Vector3(0f, 0.80f, -0.18f), new Vector3(0.36f, 0.14f, 0.68f), Quaternion.identity, m.seatLeather);
-            AddBox("FrontRack", root.transform, new Vector3(0f, 0.86f, 0.58f), new Vector3(0.76f, 0.035f, 0.44f), Quaternion.identity, m.frameCarbon);
-            AddBox("RearRack", root.transform, new Vector3(0f, 0.88f, -0.66f), new Vector3(0.80f, 0.035f, 0.44f), Quaternion.identity, m.frameCarbon);
-            AddBox("Bullbar", root.transform, new Vector3(0f, 0.52f, 0.90f), new Vector3(0.74f, 0.22f, 0.06f), Quaternion.Euler(14f, 0f, 0f), m.frameCarbon);
+            // Smooth Spline-Lofted Wide Flared Quad Bodywork & Contoured Saddle
+            AddMeshChild("SculptedAtvHood", root.transform, ms.atvHood, m.atvOrange, Vector3.zero, Quaternion.identity, Vector3.one);
+            AddMeshChild("SculptedAtvRearFenders", root.transform, ms.atvRearFenders, m.atvOrange, Vector3.zero, Quaternion.identity, Vector3.one);
+            AddMeshChild("SculptedAtvSaddle", root.transform, ms.atvSaddle, m.seatLeather, Vector3.zero, Quaternion.identity, Vector3.one);
+            AddMeshChild("CurvedBullbar", root.transform, ms.atvBullbar, m.frameCarbon, Vector3.zero, Quaternion.identity, Vector3.one);
 
-            // Twin LED Headlights & Tail Bar
-            AddBox("HeadlightL", root.transform, new Vector3(-0.26f, 0.72f, 0.79f), new Vector3(0.16f, 0.08f, 0.03f), Quaternion.identity, m.ledWhite);
-            AddBox("HeadlightR", root.transform, new Vector3(0.26f, 0.72f, 0.79f), new Vector3(0.16f, 0.08f, 0.03f), Quaternion.identity, m.ledWhite);
+            AddBox("FrontRack", root.transform, new Vector3(0f, 0.87f, 0.58f), new Vector3(0.74f, 0.030f, 0.42f), Quaternion.identity, m.frameCarbon);
+            AddBox("RearRack", root.transform, new Vector3(0f, 0.88f, -0.66f), new Vector3(0.78f, 0.030f, 0.42f), Quaternion.identity, m.frameCarbon);
+            AddBox("HeadlightL", root.transform, new Vector3(-0.26f, 0.72f, 0.80f), new Vector3(0.16f, 0.08f, 0.03f), Quaternion.identity, m.ledWhite);
+            AddBox("HeadlightR", root.transform, new Vector3(0.26f, 0.72f, 0.80f), new Vector3(0.16f, 0.08f, 0.03f), Quaternion.identity, m.ledWhite);
             AddBox("TailLightBar", root.transform, new Vector3(0f, 0.75f, -0.82f), new Vector3(0.56f, 0.045f, 0.03f), Quaternion.identity, m.tailRed);
             AddCylinder("Exhaust", root.transform, new Vector3(0.24f, 0.56f, -0.66f), new Vector3(0.085f, 0.22f, 0.085f), Quaternion.Euler(85f, 0f, 0f), m.titanium);
 
-            // 4 Independent A-Arms & Gold Coilover Shocks
+            // 4 Independent A-Arms & True 3D Helical Coilover Shock Springs!
             float[] sideSigns = { -1f, 1f };
             foreach (float sx in sideSigns)
             {
-                AddBox($"AArmF_{sx}", root.transform, new Vector3(sx * 0.34f, 0.34f, 0.70f), new Vector3(0.42f, 0.045f, 0.16f), Quaternion.identity, m.frameCarbon);
-                AddCylinder($"ShockF_{sx}", root.transform, new Vector3(sx * 0.34f, 0.52f, 0.70f), new Vector3(0.068f, 0.20f, 0.068f), Quaternion.Euler(0f, 0f, sx * 22f), m.goldFork);
-                AddBox($"AArmR_{sx}", root.transform, new Vector3(sx * 0.34f, 0.34f, -0.68f), new Vector3(0.42f, 0.045f, 0.16f), Quaternion.identity, m.frameCarbon);
-                AddCylinder($"ShockR_{sx}", root.transform, new Vector3(sx * 0.34f, 0.52f, -0.68f), new Vector3(0.068f, 0.20f, 0.068f), Quaternion.Euler(0f, 0f, sx * 20f), m.goldFork);
-                AddBox($"RunBoard_{sx}", root.transform, new Vector3(sx * 0.36f, 0.34f, -0.05f), new Vector3(0.28f, 0.04f, 0.58f), Quaternion.identity, m.frameCarbon);
+                AddBox($"AArmF_{sx}", root.transform, new Vector3(sx * 0.34f, 0.34f, 0.70f), new Vector3(0.42f, 0.042f, 0.14f), Quaternion.identity, m.frameCarbon);
+                AddMeshChild($"CoiloverF_{sx}", root.transform, ms.helicalSpring, m.goldFork, new Vector3(sx * 0.34f, 0.52f, 0.70f), Quaternion.Euler(0f, 0f, sx * 22f), Vector3.one * 0.92f);
+                AddBox($"AArmR_{sx}", root.transform, new Vector3(sx * 0.34f, 0.34f, -0.68f), new Vector3(0.42f, 0.042f, 0.14f), Quaternion.identity, m.frameCarbon);
+                AddMeshChild($"CoiloverR_{sx}", root.transform, ms.helicalSpring, m.goldFork, new Vector3(sx * 0.34f, 0.52f, -0.68f), Quaternion.Euler(0f, 0f, sx * 20f), Vector3.one * 0.92f);
+                AddBox($"RunBoard_{sx}", root.transform, new Vector3(sx * 0.36f, 0.34f, -0.05f), new Vector3(0.28f, 0.036f, 0.58f), Quaternion.identity, m.frameCarbon);
             }
 
-            // Foot Pegs (Note: +X = Left, -X = Right in rider_character coordinates!)
             CreateEmpty("FootPegL", root.transform, new Vector3(0.32f, 0.36f, -0.06f));
             CreateEmpty("FootPegR", root.transform, new Vector3(-0.32f, 0.36f, -0.06f));
 
-            // Steering Handlebars & Grips
             Transform steer = CreateEmpty("Steering", root.transform, new Vector3(0f, 0.90f, 0.28f)).transform;
             AddCylinder("SteerColumn", steer, new Vector3(0f, -0.10f, 0.05f), new Vector3(0.04f, 0.14f, 0.04f), Quaternion.Euler(-20f, 0f, 0f), m.frameCarbon);
             AddCylinder("Handlebar", steer, new Vector3(0f, 0.10f, -0.04f), new Vector3(0.032f, 0.42f, 0.032f), Quaternion.Euler(0f, 0f, 90f), m.frameCarbon);
             CreateEmpty("GripL", steer, new Vector3(0.36f, 0.10f, -0.06f));
             CreateEmpty("GripR", steer, new Vector3(-0.36f, 0.10f, -0.06f));
 
-            // 4 Independently Spinning Fat Knobby Circular Wheels
             Transform knL = CreateEmpty("SteerKnuckleL", root.transform, new Vector3(-0.54f, 0.34f, 0.70f)).transform;
             Transform flw = CreateEmpty("FrontLeftWheel", knL, Vector3.zero).transform;
-            AddWheelAssembly(flw, atvTireMesh, atvRimMesh, spokeMesh, discMesh, m, discSide: 0.10f, tireScale: Vector3.one, atvMode: true);
+            AddWheelAssembly(flw, ms.atvTire, ms.atvRim, ms.spokes, ms.disc, m, discSide: 0.10f, tireScale: Vector3.one, atvMode: true);
 
             Transform knR = CreateEmpty("SteerKnuckleR", root.transform, new Vector3(0.54f, 0.34f, 0.70f)).transform;
             Transform frw = CreateEmpty("FrontRightWheel", knR, Vector3.zero).transform;
-            AddWheelAssembly(frw, atvTireMesh, atvRimMesh, spokeMesh, discMesh, m, discSide: -0.10f, tireScale: Vector3.one, atvMode: true);
+            AddWheelAssembly(frw, ms.atvTire, ms.atvRim, ms.spokes, ms.disc, m, discSide: -0.10f, tireScale: Vector3.one, atvMode: true);
 
             Transform rlw = CreateEmpty("RearLeftWheel", root.transform, new Vector3(-0.56f, 0.34f, -0.68f)).transform;
-            AddWheelAssembly(rlw, atvTireMesh, atvRimMesh, spokeMesh, discMesh, m, discSide: 0.11f, tireScale: new Vector3(1.12f, 1f, 1f), atvMode: true);
+            AddWheelAssembly(rlw, ms.atvTire, ms.atvRim, ms.spokes, ms.disc, m, discSide: 0.11f, tireScale: new Vector3(1.12f, 1f, 1f), atvMode: true);
 
             Transform rrw = CreateEmpty("RearRightWheel", root.transform, new Vector3(0.56f, 0.34f, -0.68f)).transform;
-            AddWheelAssembly(rrw, atvTireMesh, atvRimMesh, spokeMesh, discMesh, m, discSide: -0.11f, tireScale: new Vector3(1.12f, 1f, 1f), atvMode: true);
+            AddWheelAssembly(rrw, ms.atvTire, ms.atvRim, ms.spokes, ms.disc, m, discSide: -0.11f, tireScale: new Vector3(1.12f, 1f, 1f), atvMode: true);
 
             return root;
+        }
+
+        private static VehicleMeshes EnsureAllMeshes()
+        {
+            return new VehicleMeshes
+            {
+                motoTire = EnsureTorusTireMesh("Mesh_MotoKnobbyTire", 0.275f, 0.082f, 24, 0.016f, 1.0f),
+                atvTire = EnsureTorusTireMesh("Mesh_AtvKnobbyTire", 0.225f, 0.105f, 20, 0.020f, 1.85f),
+                rim = EnsureCylinderMesh("Mesh_AlloyRim", 0.205f, 0.068f, 28),
+                atvRim = EnsureCylinderMesh("Mesh_AtvRim", 0.145f, 0.185f, 24),
+                disc = EnsureCylinderMesh("Mesh_DiscRotor", 0.135f, 0.012f, 24),
+                spokes = EnsureSpokesMesh("Mesh_WireSpokes", 0.032f, 0.205f, 16),
+
+                // Smooth spline-lofted sculpted bodywork
+                motoTank = BuildLoftedBodyMesh("Mesh_MotoFuelTank", new[]
+                {
+                    new Vector4(0f, 0.80f, -0.04f, 0.09f), // centerX, y, z, halfW
+                    new Vector4(0f, 0.85f,  0.10f, 0.16f),
+                    new Vector4(0f, 0.88f,  0.24f, 0.21f),
+                    new Vector4(0f, 0.84f,  0.38f, 0.17f),
+                    new Vector4(0f, 0.78f,  0.46f, 0.09f)
+                }, new[] { 0.07f, 0.11f, 0.14f, 0.12f, 0.06f }, roundPow: 0.72f),
+
+                motoSaddle = BuildLoftedBodyMesh("Mesh_MotoSaddle", new[]
+                {
+                    new Vector4(0f, 0.84f, -0.52f, 0.085f),
+                    new Vector4(0f, 0.82f, -0.32f, 0.115f),
+                    new Vector4(0f, 0.83f, -0.10f, 0.108f),
+                    new Vector4(0f, 0.88f,  0.06f, 0.078f)
+                }, new[] { 0.036f, 0.046f, 0.048f, 0.032f }, roundPow: 0.65f),
+
+                motoFrontFender = BuildLoftedBodyMesh("Mesh_MotoFrontFender", new[]
+                {
+                    new Vector4(0f, -0.14f, 0.04f, 0.072f),
+                    new Vector4(0f, -0.08f, 0.20f, 0.085f),
+                    new Vector4(0f, -0.10f, 0.36f, 0.078f),
+                    new Vector4(0f, -0.17f, 0.50f, 0.048f)
+                }, new[] { 0.020f, 0.024f, 0.022f, 0.014f }, roundPow: 0.85f),
+
+                motoRearFender = BuildLoftedBodyMesh("Mesh_MotoRearFender", new[]
+                {
+                    new Vector4(0f, 0.84f, -0.44f, 0.098f),
+                    new Vector4(0f, 0.86f, -0.62f, 0.092f),
+                    new Vector4(0f, 0.85f, -0.78f, 0.078f),
+                    new Vector4(0f, 0.81f, -0.92f, 0.052f)
+                }, new[] { 0.026f, 0.024f, 0.020f, 0.012f }, roundPow: 0.82f),
+
+                motoCowl = BuildLoftedBodyMesh("Mesh_MotoHeadlightCowl", new[]
+                {
+                    new Vector4(0f, 0.06f, 0.06f, 0.13f),
+                    new Vector4(0f, 0.08f, 0.15f, 0.12f),
+                    new Vector4(0f, 0.06f, 0.22f, 0.08f)
+                }, new[] { 0.11f, 0.10f, 0.065f }, roundPow: 0.72f),
+
+                atvHood = BuildLoftedBodyMesh("Mesh_AtvHoodFenders", new[]
+                {
+                    new Vector4(0f, 0.72f, 0.10f, 0.30f),
+                    new Vector4(0f, 0.76f, 0.34f, 0.52f),
+                    new Vector4(0f, 0.74f, 0.58f, 0.60f),
+                    new Vector4(0f, 0.69f, 0.78f, 0.44f),
+                    new Vector4(0f, 0.65f, 0.88f, 0.22f)
+                }, new[] { 0.09f, 0.12f, 0.10f, 0.08f, 0.045f }, roundPow: 0.58f),
+
+                atvRearFenders = BuildLoftedBodyMesh("Mesh_AtvRearFenders", new[]
+                {
+                    new Vector4(0f, 0.73f, -0.84f, 0.38f),
+                    new Vector4(0f, 0.77f, -0.64f, 0.62f),
+                    new Vector4(0f, 0.76f, -0.40f, 0.58f),
+                    new Vector4(0f, 0.72f, -0.18f, 0.32f)
+                }, new[] { 0.055f, 0.095f, 0.095f, 0.065f }, roundPow: 0.58f),
+
+                atvSaddle = BuildLoftedBodyMesh("Mesh_AtvSaddle", new[]
+                {
+                    new Vector4(0f, 0.79f, -0.52f, 0.16f),
+                    new Vector4(0f, 0.80f, -0.26f, 0.19f),
+                    new Vector4(0f, 0.81f,  0.02f, 0.15f),
+                    new Vector4(0f, 0.83f,  0.18f, 0.11f)
+                }, new[] { 0.062f, 0.072f, 0.068f, 0.045f }, roundPow: 0.62f),
+
+                // True 3D Helical Shock Spring, Bent Exhaust Header, Curved Bullbar & Drive Train
+                helicalSpring = BuildHelicalSpringMesh("Mesh_HelicalSpring", 0.036f, 0.0075f, 0.26f, 6.5f),
+                motoHeaderPipe = BuildBentTubeMesh("Mesh_MotoHeaderPipe", new[]
+                {
+                    new Vector3(0.05f, 0.62f, 0.20f),
+                    new Vector3(0.14f, 0.56f, 0.27f),
+                    new Vector3(0.18f, 0.44f, 0.16f),
+                    new Vector3(0.17f, 0.52f, -0.14f),
+                    new Vector3(0.165f, 0.66f, -0.36f)
+                }, 0.022f, 10),
+                atvBullbar = BuildBentTubeMesh("Mesh_AtvBullbar", new[]
+                {
+                    new Vector3(-0.34f, 0.44f, 0.84f),
+                    new Vector3(-0.30f, 0.64f, 0.94f),
+                    new Vector3(0.00f,  0.66f, 0.96f),
+                    new Vector3(0.30f,  0.64f, 0.94f),
+                    new Vector3(0.34f,  0.44f, 0.84f)
+                }, 0.024f, 8),
+                rearSprocket = EnsureCylinderMesh("Mesh_RearSprocket", 0.155f, 0.010f, 20),
+                driveChain = EnsureBoxLoft("Mesh_DriveChain", 0.016f, 0.032f, 0.64f)
+            };
+        }
+
+        private static Mesh BuildLoftedBodyMesh(string name, Vector4[] stations, float[] halfHeights, float roundPow)
+        {
+            string path = $"{VehiclesMeshDir}/{name}.asset";
+            const int ringSegs = 18;
+            int rows = stations.Length;
+            Vector3[] verts = new Vector3[rows * ringSegs];
+            Vector2[] uvs = new Vector2[rows * ringSegs];
+            var tris = new List<int>();
+
+            for (int r = 0; r < rows; r++)
+            {
+                Vector4 st = stations[r];
+                float hh = halfHeights[r];
+                for (int s = 0; s < ringSegs; s++)
+                {
+                    float ang = (s / (float)ringSegs) * Mathf.PI * 2f;
+                    float ca = Mathf.Cos(ang), sa = Mathf.Sin(ang);
+                    float rx = Mathf.Sign(ca) * Mathf.Pow(Mathf.Abs(ca), roundPow) * st.w;
+                    float ry = Mathf.Sign(sa) * Mathf.Pow(Mathf.Abs(sa), roundPow) * hh;
+                    verts[r * ringSegs + s] = new Vector3(st.x + rx, st.y + ry, st.z);
+                    uvs[r * ringSegs + s] = new Vector2(s / (float)ringSegs, r / (float)(rows - 1));
+                }
+            }
+            for (int r = 0; r < rows - 1; r++)
+            {
+                for (int s = 0; s < ringSegs; s++)
+                {
+                    int sn = (s + 1) % ringSegs;
+                    int a = r * ringSegs + s;
+                    int b = r * ringSegs + sn;
+                    int c = (r + 1) * ringSegs + s;
+                    int d = (r + 1) * ringSegs + sn;
+                    tris.Add(a); tris.Add(c); tris.Add(b);
+                    tris.Add(b); tris.Add(c); tris.Add(d);
+                }
+            }
+            // Cap ends cleanly
+            AddCap(tris, 0, ringSegs, flip: true);
+            AddCap(tris, (rows - 1) * ringSegs, ringSegs, flip: false);
+
+            Mesh m = new Mesh { name = name };
+            m.vertices = verts; m.uv = uvs; m.triangles = tris.ToArray();
+            m.RecalculateNormals(); m.RecalculateBounds();
+            return SaveOrUpdateMesh(m, path);
+        }
+
+        private static void AddCap(List<int> tris, int start, int segs, bool flip)
+        {
+            for (int s = 1; s < segs - 1; s++)
+            {
+                if (flip) { tris.Add(start); tris.Add(start + s); tris.Add(start + s + 1); }
+                else { tris.Add(start); tris.Add(start + s + 1); tris.Add(start + s); }
+            }
+        }
+
+        private static Mesh BuildHelicalSpringMesh(string name, float coilR, float wireR, float height, float turns)
+        {
+            int steps = 56;
+            Vector3[] pts = new Vector3[steps];
+            for (int i = 0; i < steps; i++)
+            {
+                float t = i / (float)(steps - 1);
+                float ang = t * turns * Mathf.PI * 2f;
+                pts[i] = new Vector3(Mathf.Cos(ang) * coilR, (t - 0.5f) * height, Mathf.Sin(ang) * coilR);
+            }
+            return BuildBentTubeMesh(name, pts, wireR, 7);
+        }
+
+        private static Mesh BuildBentTubeMesh(string name, Vector3[] pts, float radius, int ringSegs)
+        {
+            string path = $"{VehiclesMeshDir}/{name}.asset";
+            Vector3[] verts = new Vector3[pts.Length * ringSegs];
+            var tris = new List<int>();
+            for (int i = 0; i < pts.Length; i++)
+            {
+                Vector3 fwd = (i < pts.Length - 1 ? pts[i + 1] - pts[i] : pts[i] - pts[i - 1]).normalized;
+                Vector3 upRef = Mathf.Abs(Vector3.Dot(fwd, Vector3.up)) > 0.9f ? Vector3.right : Vector3.up;
+                Vector3 right = Vector3.Cross(upRef, fwd).normalized;
+                Vector3 up = Vector3.Cross(fwd, right).normalized;
+                for (int s = 0; s < ringSegs; s++)
+                {
+                    float a = (s / (float)ringSegs) * Mathf.PI * 2f;
+                    verts[i * ringSegs + s] = pts[i] + (right * Mathf.Cos(a) + up * Mathf.Sin(a)) * radius;
+                }
+            }
+            for (int i = 0; i < pts.Length - 1; i++)
+            {
+                for (int s = 0; s < ringSegs; s++)
+                {
+                    int sn = (s + 1) % ringSegs;
+                    int a = i * ringSegs + s, b = i * ringSegs + sn;
+                    int c = (i + 1) * ringSegs + s, d = (i + 1) * ringSegs + sn;
+                    tris.Add(a); tris.Add(c); tris.Add(b);
+                    tris.Add(b); tris.Add(c); tris.Add(d);
+                }
+            }
+            Mesh m = new Mesh { name = name };
+            m.vertices = verts; m.triangles = tris.ToArray();
+            m.RecalculateNormals(); m.RecalculateBounds();
+            return SaveOrUpdateMesh(m, path);
+        }
+
+        private static Mesh EnsureBoxLoft(string name, float w, float h, float l)
+        {
+            string path = $"{VehiclesMeshDir}/{name}.asset";
+            GameObject tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Mesh m = Object.Instantiate(tmp.GetComponent<MeshFilter>().sharedMesh);
+            Object.DestroyImmediate(tmp);
+            Vector3[] vs = m.vertices;
+            for (int i = 0; i < vs.Length; i++) vs[i] = new Vector3(vs[i].x * w, vs[i].y * h, vs[i].z * l);
+            m.vertices = vs; m.name = name;
+            m.RecalculateNormals(); m.RecalculateBounds();
+            return SaveOrUpdateMesh(m, path);
         }
 
         private static void AddWheelAssembly(
@@ -334,30 +532,40 @@ namespace RidersMobile.EditorTools
         {
             AddMeshChild("Tire", wheelPivot, tireMesh, m.tireRubber, Vector3.zero, Quaternion.identity, tireScale);
             AddMeshChild("Rim", wheelPivot, rimMesh, m.alloyRim, Vector3.zero, Quaternion.Euler(0f, 0f, 90f), new Vector3(1f, tireScale.x, 1f));
-            if (!atvMode)
-            {
-                AddMeshChild("Spokes", wheelPivot, spokeMesh, m.brakeSteel, Vector3.zero, Quaternion.identity, Vector3.one);
-            }
+            if (!atvMode) AddMeshChild("Spokes", wheelPivot, spokeMesh, m.brakeSteel, Vector3.zero, Quaternion.identity, Vector3.one);
             AddMeshChild("BrakeDisc", wheelPivot, discMesh, m.brakeSteel, new Vector3(discSide, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), atvMode ? Vector3.one * 0.85f : Vector3.one);
         }
 
         private static VehicleMats EnsureMaterials()
         {
-            return new VehicleMats
+            VehicleMats mats = new VehicleMats
             {
                 tireRubber = CreatePbrMat("Mat_Veh_TireRubber", new Color(0.08f, 0.085f, 0.095f), 0.18f, 0.0f),
-                alloyRim = CreatePbrMat("Mat_Veh_AlloyRim", new Color(0.76f, 0.79f, 0.83f), 0.82f, 0.90f),
-                brakeSteel = CreatePbrMat("Mat_Veh_BrakeSteel", new Color(0.62f, 0.64f, 0.67f), 0.76f, 0.92f),
-                frameCarbon = CreatePbrMat("Mat_Veh_FrameCarbon", new Color(0.11f, 0.12f, 0.14f), 0.56f, 0.45f),
-                motoRed = CreatePbrMat("Mat_Veh_MotoRed", new Color(0.86f, 0.14f, 0.09f), 0.86f, 0.35f),
-                atvOlive = CreatePbrMat("Mat_Veh_AtvOrange", new Color(0.92f, 0.42f, 0.09f), 0.78f, 0.25f),
-                goldFork = CreatePbrMat("Mat_Veh_GoldFork", new Color(0.88f, 0.66f, 0.22f), 0.88f, 0.95f),
-                titanium = CreatePbrMat("Mat_Veh_Titanium", new Color(0.54f, 0.52f, 0.58f), 0.72f, 0.85f),
-                seatLeather = CreatePbrMat("Mat_Veh_SeatLeather", new Color(0.14f, 0.14f, 0.15f), 0.28f, 0.0f),
+                alloyRim = CreatePbrMat("Mat_Veh_AlloyRim", new Color(0.76f, 0.79f, 0.83f), 0.85f, 0.92f),
+                brakeSteel = CreatePbrMat("Mat_Veh_BrakeSteel", new Color(0.62f, 0.64f, 0.67f), 0.78f, 0.94f),
+                frameCarbon = CreatePbrMat("Mat_Veh_FrameCarbon", new Color(0.11f, 0.12f, 0.14f), 0.58f, 0.45f),
+                motoRed = CreatePbrMat("Mat_Veh_MotoRed", new Color(0.88f, 0.13f, 0.08f), 0.90f, 0.35f),
+                atvOrange = CreatePbrMat("Mat_Veh_AtvOrange", new Color(0.94f, 0.42f, 0.08f), 0.84f, 0.25f),
+                goldFork = CreatePbrMat("Mat_Veh_GoldFork", new Color(0.90f, 0.68f, 0.22f), 0.90f, 0.95f),
+                titanium = CreatePbrMat("Mat_Veh_Titanium", new Color(0.54f, 0.52f, 0.58f), 0.74f, 0.88f),
+                seatLeather = CreatePbrMat("Mat_Veh_SeatLeather", new Color(0.13f, 0.13f, 0.14f), 0.26f, 0.0f),
                 ledWhite = CreatePbrMat("Mat_Veh_LEDWhite", Color.white, 0.90f, 0.1f, new Color(1.0f, 0.98f, 0.92f) * 4.5f),
                 tailRed = CreatePbrMat("Mat_Veh_TailRed", new Color(1f, 0.08f, 0.05f), 0.8f, 0f, new Color(1f, 0.06f, 0.04f) * 3.5f),
-                engineMetal = CreatePbrMat("Mat_Veh_EngineMetal", new Color(0.32f, 0.34f, 0.37f), 0.62f, 0.85f)
+                engineMetal = CreatePbrMat("Mat_Veh_EngineMetal", new Color(0.32f, 0.34f, 0.37f), 0.64f, 0.88f)
             };
+            SetClearCoat(mats.motoRed, 0.70f, 0.92f);
+            SetClearCoat(mats.atvOrange, 0.55f, 0.86f);
+            return mats;
+        }
+
+        private static void SetClearCoat(Material m, float mask, float smooth)
+        {
+            if (m != null && m.HasProperty("_ClearCoatMask"))
+            {
+                m.SetFloat("_ClearCoatMask", mask);
+                m.SetFloat("_ClearCoatSmoothness", smooth);
+                EditorUtility.SetDirty(m);
+            }
         }
 
         private static Material CreatePbrMat(string name, Color color, float smoothness, float metallic, Color? emission = null)
@@ -383,13 +591,10 @@ namespace RidersMobile.EditorTools
         private static Mesh EnsureTorusTireMesh(string name, float majorRadius, float tubeRadius, int lugs, float lugHeight, float widthScale)
         {
             string path = $"{VehiclesMeshDir}/{name}.asset";
-            const int uSegs = 36;
-            const int vSegs = 14;
-            int vertCount = (uSegs + 1) * (vSegs + 1);
-            Vector3[] verts = new Vector3[vertCount];
-            Vector3[] norms = new Vector3[vertCount];
-            Vector2[] uvs = new Vector2[vertCount];
-
+            const int uSegs = 36, vSegs = 14;
+            Vector3[] verts = new Vector3[(uSegs + 1) * (vSegs + 1)];
+            Vector3[] norms = new Vector3[verts.Length];
+            Vector2[] uvs = new Vector2[verts.Length];
             int idx = 0;
             for (int u = 0; u <= uSegs; u++)
             {
@@ -400,31 +605,22 @@ namespace RidersMobile.EditorTools
                 {
                     float phi = (v / (float)vSegs) * Mathf.PI * 2f;
                     float cp = Mathf.Cos(phi), sp = Mathf.Sin(phi);
-                    float treadBump = cp > 0.25f ? lugWave * lugHeight : 0f;
-                    float r = majorRadius + (tubeRadius + treadBump) * cp;
-                    float x = sp * tubeRadius * widthScale;
-                    float y = ct * r;
-                    float z = st * r;
-                    verts[idx] = new Vector3(x, y, z);
+                    float r = majorRadius + (tubeRadius + (cp > 0.25f ? lugWave * lugHeight : 0f)) * cp;
+                    verts[idx] = new Vector3(sp * tubeRadius * widthScale, ct * r, st * r);
                     norms[idx] = new Vector3(sp, ct * cp, st * cp).normalized;
                     uvs[idx] = new Vector2(u / (float)uSegs, v / (float)vSegs);
                     idx++;
                 }
             }
-
             int[] tris = new int[uSegs * vSegs * 6];
             int t = 0;
             for (int u = 0; u < uSegs; u++)
-            {
                 for (int v = 0; v < vSegs; v++)
                 {
-                    int a = u * (vSegs + 1) + v;
-                    int b = a + vSegs + 1;
+                    int a = u * (vSegs + 1) + v, b = a + vSegs + 1;
                     tris[t++] = a; tris[t++] = b; tris[t++] = a + 1;
                     tris[t++] = a + 1; tris[t++] = b; tris[t++] = b + 1;
                 }
-            }
-
             Mesh mesh = new Mesh { name = name };
             mesh.vertices = verts; mesh.normals = norms; mesh.uv = uvs; mesh.triangles = tris;
             mesh.RecalculateBounds();
@@ -438,12 +634,8 @@ namespace RidersMobile.EditorTools
             Mesh copy = Object.Instantiate(tmp.GetComponent<MeshFilter>().sharedMesh);
             Object.DestroyImmediate(tmp);
             Vector3[] vs = copy.vertices;
-            for (int i = 0; i < vs.Length; i++)
-                vs[i] = new Vector3(vs[i].x * radius * 2f, vs[i].y * width * 0.5f, vs[i].z * radius * 2f);
-            copy.vertices = vs;
-            copy.name = name;
-            copy.RecalculateNormals();
-            copy.RecalculateBounds();
+            for (int i = 0; i < vs.Length; i++) vs[i] = new Vector3(vs[i].x * radius * 2f, vs[i].y * width * 0.5f, vs[i].z * radius * 2f);
+            copy.vertices = vs; copy.name = name; copy.RecalculateNormals(); copy.RecalculateBounds();
             return SaveOrUpdateMesh(copy, path);
         }
 
@@ -457,32 +649,23 @@ namespace RidersMobile.EditorTools
             {
                 float ang = (i / (float)count) * 360f;
                 float crossX = (i % 2 == 0 ? 1f : -1f) * 0.022f;
-                float len = outerR - innerR;
                 Quaternion rot = Quaternion.Euler(ang, 0f, 0f) * Quaternion.Euler(i % 2 == 0 ? 14f : -14f, 0f, 0f);
-                Vector3 pos = rot * new Vector3(crossX, (innerR + outerR) * 0.5f, 0f);
                 parts[i] = new CombineInstance
                 {
                     mesh = cube,
-                    transform = Matrix4x4.TRS(pos, rot, new Vector3(0.0045f, len, 0.0045f))
+                    transform = Matrix4x4.TRS(rot * new Vector3(crossX, (innerR + outerR) * 0.5f, 0f), rot, new Vector3(0.0045f, outerR - innerR, 0.0045f))
                 };
             }
             Object.DestroyImmediate(tmp);
             Mesh combined = new Mesh { name = name };
-            combined.CombineMeshes(parts, true, true);
-            combined.RecalculateBounds();
+            combined.CombineMeshes(parts, true, true); combined.RecalculateBounds();
             return SaveOrUpdateMesh(combined, path);
         }
 
         private static Mesh SaveOrUpdateMesh(Mesh mesh, string path)
         {
             Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
-            if (existing != null)
-            {
-                EditorUtility.CopySerialized(mesh, existing);
-                Object.DestroyImmediate(mesh);
-                EditorUtility.SetDirty(existing);
-                return existing;
-            }
+            if (existing != null) { EditorUtility.CopySerialized(mesh, existing); Object.DestroyImmediate(mesh); EditorUtility.SetDirty(existing); return existing; }
             AssetDatabase.CreateAsset(mesh, path);
             return mesh;
         }
@@ -499,23 +682,17 @@ namespace RidersMobile.EditorTools
         {
             GameObject go = new GameObject(name);
             go.transform.SetParent(parent, false);
-            go.transform.localPosition = lp;
-            go.transform.localRotation = lr;
-            go.transform.localScale = ls;
+            go.transform.localPosition = lp; go.transform.localRotation = lr; go.transform.localScale = ls;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = mat;
-            mr.shadowCastingMode = ShadowCastingMode.On;
+            mr.sharedMaterial = mat; mr.shadowCastingMode = ShadowCastingMode.On;
         }
 
         private static void AddBox(string name, Transform parent, Vector3 lp, Vector3 ls, Quaternion lr, Material mat)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = lp;
-            go.transform.localRotation = lr;
-            go.transform.localScale = ls;
+            go.name = name; go.transform.SetParent(parent, false);
+            go.transform.localPosition = lp; go.transform.localRotation = lr; go.transform.localScale = ls;
             Collider c = go.GetComponent<Collider>(); if (c != null) Object.DestroyImmediate(c);
             go.GetComponent<MeshRenderer>().sharedMaterial = mat;
         }
@@ -523,11 +700,8 @@ namespace RidersMobile.EditorTools
         private static void AddCylinder(string name, Transform parent, Vector3 lp, Vector3 ls, Quaternion lr, Material mat)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = lp;
-            go.transform.localRotation = lr;
-            go.transform.localScale = ls;
+            go.name = name; go.transform.SetParent(parent, false);
+            go.transform.localPosition = lp; go.transform.localRotation = lr; go.transform.localScale = ls;
             Collider c = go.GetComponent<Collider>(); if (c != null) Object.DestroyImmediate(c);
             go.GetComponent<MeshRenderer>().sharedMaterial = mat;
         }
@@ -537,10 +711,7 @@ namespace RidersMobile.EditorTools
             foreach (Collider c in root.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
         }
 
-        private static void EnsureDir(string dir)
-        {
-            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
-        }
+        private static void EnsureDir(string dir) { if (!Directory.Exists(dir)) Directory.CreateDirectory(dir); }
 
         private static Transform FindDeep(Transform root, string targetName)
         {
